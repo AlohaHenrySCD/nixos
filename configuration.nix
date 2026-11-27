@@ -152,7 +152,7 @@
       "Mihomo"
       "Meta"
     ];
-    firewall.trustedInterfaces = [ "tailscale0" ];
+    # firewall.trustedInterfaces = [ "tailscale0" ];
   };
 
   programs.clash-verge = {
@@ -161,24 +161,24 @@
     serviceMode = true;
   };
 
-  services.tailscale = {
-    enable = true;
-    openFirewall = true;
-    extraSetFlags = [
-      "--operator=${constants.username}"
-      "--accept-dns=false"
-    ];
-  };
-  systemd.services.tailscaled.environment =
-    let
-      proxyUrl = "http://${constants.proxy.host}:${toString constants.proxy.port}";
-    in
-    {
-      HTTP_PROXY = proxyUrl;
-      HTTPS_PROXY = proxyUrl;
-      # 回环地址、Tailscale 地址段和 ts.net 域名直接连接，避免绕经 Clash。
-      NO_PROXY = "localhost,127.0.0.1,::1,100.64.0.0/10,*.ts.net";
-    };
+  # services.tailscale = {
+  #   enable = true;
+  #   openFirewall = true;
+  #   extraSetFlags = [
+  #     "--operator=${constants.username}"
+  #     "--accept-dns=false"
+  #   ];
+  # };
+  # systemd.services.tailscaled.environment =
+  #   let
+  #     proxyUrl = "http://${constants.proxy.host}:${toString constants.proxy.port}";
+  #   in
+  #   {
+  #     HTTP_PROXY = proxyUrl;
+  #     HTTPS_PROXY = proxyUrl;
+  #     # 回环地址、Tailscale 地址段和 ts.net 域名直接连接，避免绕经 Clash。
+  #     NO_PROXY = "localhost,127.0.0.1,::1,100.64.0.0/10,*.ts.net";
+  #   };
 
   # ── Chromium ──
   programs.chromium = {
