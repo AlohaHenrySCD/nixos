@@ -29,6 +29,8 @@ dns:
     - '+.tailscale.com'
     - '+.tailscale.io'
     - '+.ts.net'
+    - '+.argotunnel.com'
+    - '+.cftunnel.com'
   nameserver-policy:
     '+.ts.net': 100.100.100.100
     'geosite:private': system
@@ -44,6 +46,9 @@ tun:
   route-exclude-address:
     - 100.64.0.0/10
     - fd7a:115c:a1e0::/48
+    # Cloudflare Tunnel (cloudflared / T3 Connect) 边缘网段，绕过 TUN 避免 QUIC 空闲超时。
+    - 198.41.192.0/24
+    - 198.41.200.0/24
 
 proxy-groups:
   - name: AI
