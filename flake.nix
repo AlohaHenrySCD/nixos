@@ -3,10 +3,6 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
-    steam-asahi = {
-      url = "github:sm-idk/steam-asahi";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     # Update these pins deliberately; see hosts/asahi/kernel.nix.
     nixpkgs-kernel.url = "github:nixos/nixpkgs/f9a75f41be3a74eab55d3a7679d34ad6cc0da977";
     home-manager = {

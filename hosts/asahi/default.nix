@@ -9,7 +9,6 @@
 {
   imports = [
     inputs.nixos-apple-silicon.nixosModules.default
-    inputs.steam-asahi.nixosModules.default
     ../../configuration.nix
     ./hardware-configuration.nix
     ./kernel.nix
@@ -37,10 +36,9 @@
     LABEL="not_m1n1"
   '';
 
-  # ── 虚拟机与游戏 ──
+  # ── 虚拟机 ──
   virtualisation.libvirtd.enable = true;
   programs.virt-manager.enable = true;
-  programs.steam-asahi.enable = true;
 
   # Allow libvirt guests to use the host's Clash proxy.
   networking.firewall.interfaces.virbr0.allowedTCPPorts = [ constants.proxy.port ];
@@ -97,28 +95,4 @@
       "appledrm.hdmi_audio=1"
     ];
   };
-
-  # ── Steam Asahi 兼容层 ──
-  # FEX 和 FUSE 3 的可执行文件在 nixpkgs 中使用了不同的名称。
-  nixpkgs.overlays = lib.mkAfter [
-    (final: prev: {
-      fex = final.symlinkJoin {
-        name = "fex-compat-${prev.fex.version}";
-        paths = [ prev.fex ];
-        postBuild = ''
-          ln -s FEX "$out/bin/FEXInterpreter"
-        '';
-        inherit (prev.fex) meta;
-      };
-      steam-asahi = prev.steam-asahi.override {
-        fuse = final.symlinkJoin {
-          name = "fuse-steam-compat";
-          paths = [ (lib.getBin final.fuse3) ];
-          postBuild = ''
-            ln -s fusermount3 "$out/bin/fusermount"
-          '';
-        };
-      };
-    })
-  ];
 }

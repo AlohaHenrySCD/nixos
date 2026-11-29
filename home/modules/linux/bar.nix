@@ -119,9 +119,6 @@ in
           spacing = 8;
           icons = {
             obsidian_status_icon_1 = "${config.xdg.dataHome}/flatpak/exports/share/icons/hicolor/512x512/apps/md.obsidian.Obsidian.png";
-          }
-          // lib.optionalAttrs (pkgs ? steam-asahi) {
-            Steam = "${pkgs.steam-asahi}/share/icons/hicolor/48x48/apps/steam.png";
           };
         };
 
