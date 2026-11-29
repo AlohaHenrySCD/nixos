@@ -17,6 +17,7 @@
 
   # ── 主机与外设 ──
   my.keyd.keymapIds = [ "05ac:0342:89b7fedc" ];
+  my.keyd.standardKeymapIds = [ "k:3554:fa09" ]; # Kzzi 2.4G (Compx 2.4G Wireless Receiver)
   services.btrfs.autoScrub.enable = true;
   networking.hostName = lib.mkDefault "asahi";
 
