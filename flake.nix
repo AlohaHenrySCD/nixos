@@ -66,6 +66,26 @@
           };
           modules = [ ./home-minimal ];
         };
+      mkHomeLinux =
+        system:
+        let
+          pkgs = import nixpkgs {
+            inherit system;
+            overlays = [ self.overlays.default ];
+            config.allowUnfree = true;
+          };
+        in
+        home-manager.lib.homeManagerConfiguration {
+          inherit pkgs;
+          extraSpecialArgs = {
+            inherit inputs constants;
+            theme = import ./theme.nix { inherit pkgs; };
+          };
+          modules = [
+            inputs.sops-nix.homeManagerModules.sops
+            ./home-linux
+          ];
+        };
       sharedTheme =
         { pkgs, ... }:
         let
@@ -120,6 +140,8 @@
       overlays.default = import ./overlays;
 
       homeConfigurations = {
+        linux-x86_64-linux = mkHomeLinux "x86_64-linux";
+        linux-aarch64-linux = mkHomeLinux "aarch64-linux";
         minimal-aarch64-linux = mkHomeMinimal "aarch64-linux";
         minimal-x86_64-linux = mkHomeMinimal "x86_64-linux";
         minimal-aarch64-darwin = mkHomeMinimal "aarch64-darwin";

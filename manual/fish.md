@@ -103,17 +103,17 @@ Abbreviations expand when followed by a space. These are typed commands, not sim
 | `ove` | `ov --exec --` |
 | `ns` | `nix-shell --run fish` |
 | `ur` | `uv run` |
-| `jlog` | `journalctl -b -x --all --no-pager` (full Linux configuration only) |
+| `jlog` | `journalctl -b -x --all --no-pager` on NixOS and standalone `home-linux` |
 | `rm` | `trash-put` |
 | `cr`, `co` | `codex resume`, `codex` |
 | `lg` | `lazygit` |
 | `add` | `nix shell nixpkgs#`, with cursor at the package name |
 | `dis` | `& disown`, with cursor at the command before `& disown` |
-| `nix-clean` | Garbage-collect user and root Nix stores; also vacuum the journal to 300 MB on Linux |
+| `nix-clean` | Run Nix garbage collection as the current user. NixOS and macOS also run it as root. NixOS vacuums the journal to 300 MB. |
 | `y` | Open Yazi and change Fish's directory to the directory selected on exit |
 | `mkcd DIR` | Create a directory and enter it |
 | `manrg COMMAND PATTERN` | Search a man page with three lines of context |
-| `bd` | Rebuild/switch the current Linux host, or switch `macbook` from `~/my-nix` on Darwin |
+| `bd` | Switch the current NixOS host, the `macbook` system on Darwin, or the standalone `home-linux` profile from `~/my-nix` |
 | `bd-debug` | Rebuild/switch `asahi-debug` with `--impure` (Asahi only) |
 
 

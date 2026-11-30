@@ -1,4 +1,9 @@
-{ pkgs, theme, ... }:
+{
+  lib,
+  pkgs,
+  theme,
+  ...
+}:
 {
   xdg.configFile."kitty/Everforest.conf".text = theme.render ./kitty-everforest.conf;
   programs.kitty = {
@@ -30,7 +35,12 @@
       cursor_trail_start_threshold = 0;
       cursor_blink_interval = "0.5 ease-in-out";
 
-      scrollback_pager = "${pkgs.fish}/bin/fish --no-config -c 'ms -c ~/.config/mitos/scrollback.toml + (ansifilter --ignore-csi | psub -f)'";
+      scrollback_pager = lib.concatStringsSep " " [
+        "${pkgs.fish}/bin/fish --no-config -c 'set -a PATH ~/.cargo/bin; if command -q ms;"
+        "set pager ms -c ~/.config/mitos/scrollback.toml +;"
+        "else; set pager ${pkgs.helix}/bin/hx +9999999; end;"
+        "$pager (${pkgs.ansifilter}/bin/ansifilter --ignore-csi | psub -f) </dev/tty'"
+      ];
     }
     // theme.fonts.kitty;
   };
