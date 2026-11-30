@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   theme,
   ...
@@ -39,6 +40,12 @@ in
       gtk-toolbar-style = 3;
     };
 
-    gtk4.extraConfig = commonExtraConfig;
+    gtk4 = {
+      theme = config.gtk.theme;
+      extraConfig = commonExtraConfig;
+    };
   };
+
+  # 覆盖历史上 KDE 写入的静态 gtk.css，由 Home Manager 接管 GTK 4 主题导入。
+  xdg.configFile."gtk-4.0/gtk.css".force = true;
 }
