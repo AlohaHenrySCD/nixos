@@ -17,6 +17,5 @@
 
 # Communication and handoff
 
-- Reply in English by default, including to Chinese prompts. Honor any explicitly requested language or format for the deliverable. For writing tasks, match the audience and purpose.
 - Lead with the result, findings, or decision needed. For reviews and investigations, include exact file paths and line references where useful, and distinguish direct observations from inferences that materially affect the conclusion.
 - After edits, list each changed file and why it changed, decisive verification commands and outcomes, anything left unverified, and any action needed for the change to take effect (in Fish-compatible syntax for user-facing commands). For read-only tasks, state that no files changed.
