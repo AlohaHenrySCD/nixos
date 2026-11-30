@@ -37,6 +37,9 @@
     RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
     RUSTUP_DIST_SERVER = "https://rsproxy.cn";
     RUSTUP_UPDATE_ROOT = "https://rsproxy.cn/rustup";
+    # T3 Code spawns cloudflared without --grace-period (default 30s) or forceKillAfter,
+    # blocking systemd user shutdown. Remove once T3 Code handles shutdown grace period itself.
+    TUNNEL_GRACE_PERIOD = "2s";
   };
 
   home.file.".gemini/config/AGENTS.md".source = ./antigravity-agents.md;
