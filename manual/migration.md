@@ -1,8 +1,8 @@
 # 系统迁移与重装指南
 
-首次安装的命令可在 Bash 中执行。普通 Linux 发行版可直接从[独立用户环境](#fedoraubuntuarch-等普通-linux-发行版)开始。
+装好 Nix 并克隆仓库后，在仓库根目录运行 `./bootstrap.sh`。它会按系统和架构选择目标；加 `--dry-run` 可先查看配置改动和切换命令。首次安装的命令可在 Bash 中执行。普通 Linux 发行版可直接从[独立用户环境](#fedoraubuntuarch-等普通-linux-发行版)开始。
 
-**目录**：[1. 旧机先带走什么](#1-旧机先带走什么) · [2. 新机先起临时环境](#2-新机先起临时环境home-minimal) · [3. 切到完整系统](#3-切到完整系统) · [普通 Linux 发行版](#fedoraubuntuarch-等普通-linux-发行版) · [4. 切完收尾与常见坑](#4-切完收尾与常见坑)
+**目录**：[1. 旧机先带走什么](#1-旧机先带走什么) · [2. 新机先起临时环境](#2-新机先起临时环境) · [3. 切到完整系统](#3-切到完整系统) · [普通 Linux 发行版](#fedoraubuntuarch-等普通-linux-发行版) · [4. 切完收尾与常见坑](#4-切完收尾与常见坑)
 
 ---
 
@@ -22,21 +22,18 @@
 
 ---
 
-## 2. 新机先起临时环境（`home-minimal`）
+## 2. 新机先起临时环境
 
-新机器装完 Nix（开启 `flakes`）并拉下仓库后，**先别直接编完整系统**——先起 `home-minimal`，几秒就能拿到 `hx`、`fish`、`git`、`ssh`、`sops`/`age`、`nil`、`nixfmt` 和 `pi`（`pi-coding-agent`），方便改配置和让 AI 帮你适配新硬件。
+需要先改配置或适配硬件时，可单独启用最小环境，获得 `hx`、`fish`、`git`、`ssh`、`sops`/`age`、`nil`、`nixfmt` 和 `pi`。要直接切换完整配置，跳到[下一节](#3-切到完整系统)。
 
-1. 拉仓库（NixOS 放 `/etc/nixos`，macOS 放 `~/my-nix`；普通 Linux 可直接按[独立用户环境](#fedoraubuntuarch-等普通-linux-发行版)安装）：
+1. 克隆仓库并进入目录。下面以普通 Linux 和 macOS 的惯用位置为例，NixOS 通常用 `/etc/nixos`。脚本也支持其他克隆位置。
    ```bash
-   repo=/etc/nixos  # macOS 用 repo="$HOME/my-nix"
-   git clone https://github.com/AlohaHenrySCD/nixos.git "$repo"
+   git clone https://github.com/AlohaHenrySCD/nixos.git ~/my-nix
+   cd ~/my-nix
    ```
-2. 拉起 `home-minimal`（自动识别当前架构，来源见 [home-minimal/default.nix](../home-minimal/default.nix)）：
+2. 用日常用户启用 [最小命令行环境](../home/standalone/minimal.nix)：
    ```bash
-   system=$(nix eval --impure --raw --expr builtins.currentSystem)
-   profile="minimal-$system"
-   nix run "$repo#homeConfigurations.$profile.config.programs.home-manager.package" -- \
-       switch --impure --flake "$repo#$profile"
+   ./bootstrap.sh --minimal
    ```
 3. 放回密钥并收紧权限：
    ```bash
@@ -51,26 +48,16 @@
 
 ### Fedora、Ubuntu、Arch 等普通 Linux 发行版
 
-先安装多用户版 Nix。在 `/etc/nix/nix.conf` 中合并以下设置，让 daemon 从 Numtide 下载 `antigravity-cli`（`agy`）和 `codex` 的缓存，并通过清华 TUNA 镜像获取 Nixpkgs 软件包：
-
-```ini
-extra-experimental-features = nix-command flakes
-extra-substituters = https://cache.numtide.com https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store?priority=30
-extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
-```
-
-在使用 systemd 的发行版上运行 `sudo systemctl restart nix-daemon.service`。打开能运行 `nix --version` 的 Bash，以日常用户执行：
+装好 Nix 后，在克隆的仓库内用日常用户运行：
 
 ```bash
-repo="$HOME/my-nix"
-git clone https://github.com/AlohaHenrySCD/nixos.git "$repo"
-system=$(nix eval --impure --raw --expr builtins.currentSystem)
-profile="linux-$system"
-nix run "$repo#homeConfigurations.$profile.config.programs.home-manager.package" -- \
-    switch --impure --flake "$repo#$profile"
+./bootstrap.sh --dry-run
+./bootstrap.sh
 ```
 
-`--impure` 让 Home Manager 读取当前用户的 `USER` 和 `HOME`。切换后运行 `fish` 进入开发环境，以后用 `bd` 更新。此配置的 AI 工具只有 `agy` 和 `codex`。Claude Code 已禁用，安装时可跳过 sops 密钥。
+脚本会补齐 flakes、清华 TUNA 镜像和 Numtide 缓存公钥。多用户安装使用系统配置，Determinate Nix 使用 `nix.custom.conf`，修改后重启已安装的 Nix daemon；单用户安装写入用户的 Nix 配置。Home Manager 通过 `--impure` 读取当前用户的 `USER` 和 `HOME`。
+
+切换后运行 `fish`，再用 `agy`、`codex` 或 `t3`。`t3` 在浏览器里打开工作区。T3 包自带包括 Claude Code 和 OpenCode 在内的后端；此配置禁用独立的 Claude Code，也不安装独立的 `opencode2` 或 T3 桌面版。首次安装可跳过 sops 密钥。
 
 Fedora 桌面可用 `sudo dnf install kitty` 安装 Kitty。Zed 推荐官方 Linux 版，使用 Fedora 的 Vulkan 驱动，直接读取 `~/.config/zed/settings.json`。用日常用户安装：
 
@@ -92,8 +79,8 @@ ln -sT ~/.config/zed ~/.var/app/dev.zed.Zed/config/zed
 
 1. 生成硬件配置并让 Git 看见新文件：
    ```fish
-   nixos-generate-config --show-hardware-config > /etc/nixos/hosts/x86_64/hardware-configuration.nix
-   git -C /etc/nixos add -N hosts/x86_64/hardware-configuration.nix
+   nixos-generate-config --show-hardware-config > hosts/x86_64/hardware-configuration.nix
+   git add -N hosts/x86_64/hardware-configuration.nix
    ```
 2. 按新机器情况补几项主机配置（参考 [hosts/asahi/](../hosts/asahi/default.nix)）：
    - 主机名：`networking.hostName`（要和 [flake.nix](../flake.nix) 里的配置名一致，`bd` 依赖它）
@@ -106,7 +93,7 @@ ln -sT ~/.config/zed ~/.var/app/dev.zed.Zed/config/zed
    ```
 4. 切换完整系统：
    ```fish
-   sudo nixos-rebuild switch -L --flake /etc/nixos#x86_64
+   ./bootstrap.sh
    ```
    切换时 `flatpak-sync.service` 会自动从 Flathub 补装 [flatpak.nix](../home/modules/linux/flatpak.nix) 声明的 14 个应用，另开终端看进度：
    ```fish
@@ -116,19 +103,19 @@ ln -sT ~/.config/zed ~/.var/app/dev.zed.Zed/config/zed
 ### 重装 Asahi（Apple Silicon Linux）
 
 1. 把新分区的硬件配置覆盖到 `hosts/asahi/hardware-configuration.nix`。
-2. 直接切 `#asahi`：
+2. 运行以下命令切换到默认的 `asahi`。指定其他目标用 `./bootstrap.sh --host <name>`；例如，已有本地调试内核源码时可用 `./bootstrap.sh --host asahi-debug`。
    ```fish
-   sudo nixos-rebuild switch -L --flake /etc/nixos#asahi
+   ./bootstrap.sh
    ```
 3. 注意：[flake.nix](../flake.nix) 里的 `nixpkgs-kernel` 和 `nixos-apple-silicon` 是刻意锁定的版本，别顺手 `nix flake update` 它们。
 
 ### 新 macOS（Apple Silicon）
 
-1. 先装 Homebrew 和 Nix（开启 `flakes`），克隆仓库到 `~/my-nix`。
-2. 如主机名不是 `macbook`，同步改 [flake.nix](../flake.nix) 的 `darwinConfigurations.<host>` 和 [home/darwin.nix](../home/darwin.nix) 里的 `bd`。
-3. 首次切换（之后直接用 `bd`）：
+1. 安装 Homebrew 和官方多用户版 Nix，进入克隆的仓库。`macbook` 由 nix-darwin 管理 Nix，与 Determinate 自有的 `determinate-nixd` 冲突。保留该 daemon 时可用 `./bootstrap.sh --minimal`。
+2. 默认使用 `macbook`。如果已在 [flake.nix](../flake.nix) 定义其他 macOS 目标，用 `./bootstrap.sh --host <name>` 选择。
+3. 首次切换时，脚本把 flakes 和缓存设置传给本次 root 命令，随后由 nix-darwin 写入系统配置。如果之前用过 `--minimal`，脚本会先移除自己添加的配置块。其他自定义设置按 nix-darwin 的提示迁移。
    ```fish
-   sudo nix run nix-darwin -- switch --flake ~/my-nix#macbook
+   ./bootstrap.sh
    ```
 4. 首次手动收尾（macOS 系统限制，做一次就行）：
    - 登录 Tailscale：`tailscale up --accept-dns=false --operator=alohahenry`
@@ -146,6 +133,6 @@ ln -sT ~/.config/zed ~/.var/app/dev.zed.Zed/config/zed
   ```fish
   systemctl --user status flatpak-sync cliphist cliphist-images waybar --no-pager
   ```
-- **后续日常更新**：直接跑 `bd`；清理旧代用 `nix-clean`。
+- **后续日常更新**：在仓库根目录运行 `./bootstrap.sh`。仓库放在默认位置时也可用 `bd`；清理旧代用 `nix-clean`。
 
 [返回全部指南](shortcuts.md) · [按用途查找](task-index.md)

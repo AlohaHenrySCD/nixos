@@ -1,18 +1,26 @@
 # NixOS、macOS 与独立 Home Manager 配置
 
-从 `flake.nix` 选择系统或用户环境。NixOS 与 macOS 的系统目标同时加载 Home Manager，普通 Linux 发行版可单独启用 `home-linux`。
+装好 Nix 后，在克隆的仓库根目录运行：
+
+```bash
+./bootstrap.sh
+```
+
+脚本会在 Fedora、Ubuntu、Arch 等发行版切换当前用户的 Home Manager，在 NixOS 和 Apple 芯片 macOS 切换系统配置。用 `./bootstrap.sh --dry-run` 预览缓存设置和切换命令，用 `./bootstrap.sh --minimal` 只安装最小命令行环境。指定系统目标时用 `./bootstrap.sh --host <name>`，例如 `./bootstrap.sh --host asahi-debug`。首次安装的硬件配置、Homebrew 等前置步骤见[迁移指南](manual/migration.md)。
+
+普通 Linux 的 AI 命令包括 `agy`、`codex` 和 `t3`。T3 使用浏览器界面。
 
 | 目录或文件 | 用途 |
 | --- | --- |
 | `flake.nix` | 声明依赖，装配系统与独立 Home Manager 目标 |
 | `constants.nix` | 用户名、代理地址等共享值 |
 | `theme.nix` | Everforest 配色、字体、光标和配置模板渲染 |
-| `overlays/`、`packages/` | 定义本地软件包，通过 overlay 加入软件包集合 |
-| `modules/` | NixOS 共享系统配置，跨平台部分放在 `common/` |
+| `packages/` | 定义本地软件包，通过 `packages/overlay.nix` 加入软件包集合 |
+| `modules/` | `nixos.nix` 和 `darwin.nix` 分别配置 NixOS 和 macOS，跨平台设置放在 `common/` |
 | `hosts/` | 主机硬件、内核和主机专属用户配置 |
 | `home/` | 完整用户环境，按共享、Linux、macOS 三层组织 |
-| `home-minimal/` | 新机器可独立启用的最小命令行环境 |
-| `home-linux/` | 普通 Linux 发行版的独立终端开发环境，复用 `home/home.nix` |
+| `home/standalone/minimal.nix` | 新机器可独立启用的最小命令行环境 |
+| `home/standalone/linux.nix` | 普通 Linux 发行版的独立终端开发环境，复用 `home/home.nix` |
 | `secrets/` | 由 sops-nix 管理的加密配置 |
 | `manual/` | 快捷键、工具用法和迁移步骤 |
 
