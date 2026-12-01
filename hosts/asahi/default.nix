@@ -18,7 +18,27 @@
   my.keyd.keymapIds = [ "05ac:0342:89b7fedc" ];
   my.keyd.standardKeymapIds = [ "k:3554:fa09" ]; # Kzzi 2.4G (Compx 2.4G Wireless Receiver)
   services.btrfs.autoScrub.enable = true;
-  networking.hostName = lib.mkDefault "asahi";
+  networking = {
+    hostName = lib.mkDefault "asahi";
+    firewall.trustedInterfaces = [ "thunderbolt0" ];
+    networkmanager.ensureProfiles.profiles.tb-lan = {
+      connection = {
+        id = "tb-lan";
+        type = "ethernet";
+        interface-name = "thunderbolt0";
+        autoconnect = true;
+        autoconnect-priority = 10;
+      };
+      ipv4 = {
+        method = "manual";
+        address1 = "10.10.10.1/24";
+        never-default = true;
+      };
+      ipv6 = {
+        method = "link-local";
+      };
+    };
+  };
 
   environment.systemPackages = with pkgs; [
     asahi-bless # 选择 Apple 芯片 Mac 的启动分区

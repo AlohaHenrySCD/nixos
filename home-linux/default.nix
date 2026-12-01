@@ -9,6 +9,42 @@
 let
   envUser = builtins.getEnv "USER";
   envHome = builtins.getEnv "HOME";
+  # Home Manager runs unprivileged; apply Fedora's system NetworkManager and firewalld setup via sudo.
+  tbLanSetup = pkgs.writeShellScriptBin "tb-lan-setup" ''
+    set -euo pipefail
+
+    iface="''${1:-thunderbolt0}"
+    addr="''${2:-10.10.10.2/24}"
+    con="tb-lan"
+
+    if sudo nmcli -t -f NAME con show | grep -Fxq "$con"; then
+      sudo nmcli con mod "$con" \
+        connection.interface-name "$iface" \
+        connection.autoconnect yes \
+        connection.autoconnect-priority 10 \
+        ipv4.method manual \
+        ipv4.addresses "$addr" \
+        ipv4.never-default yes \
+        ipv6.method link-local
+    else
+      sudo nmcli con add type ethernet ifname "$iface" con-name "$con" \
+        connection.autoconnect yes \
+        connection.autoconnect-priority 10 \
+        ipv4.method manual \
+        ipv4.addresses "$addr" \
+        ipv4.never-default yes \
+        ipv6.method link-local
+    fi
+
+    if ip link show "$iface" >/dev/null 2>&1; then
+      sudo nmcli con up "$con"
+    fi
+
+    if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld; then
+      sudo firewall-cmd --zone=trusted --add-interface="$iface" --permanent
+      sudo firewall-cmd --reload
+    fi
+  '';
 in
 {
   imports = [ ../home/home.nix ];
@@ -48,6 +84,7 @@ in
         wl-clipboard
         xclip
         gtrash
+        tbLanSetup
       ]);
   };
   fonts.fontconfig = theme.fonts.fontconfig;
