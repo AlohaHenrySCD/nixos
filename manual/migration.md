@@ -13,7 +13,7 @@
 | 类别 | 路径 | 说明 |
 | --- | --- | --- |
 | **SSH 私钥** | `~/.ssh/id_ed25519`、`id_ed25519_blog`、`id_ed25519_nixpkgs` | 沿用旧机的 Git SSH 身份时恢复（见 [ssh.nix](../home/modules/common/ssh.nix)） |
-| **sops 密钥** | `~/.config/sops/age/keys.txt` | 解密 [secrets.yaml](../secrets/secrets.yaml)。普通 Linux 首次切换可跳过，用 Claude Code 的 DeepSeek API 时再恢复 |
+| **sops 密钥** | `~/.config/sops/age/keys.txt` | NixOS 和 macOS 用它解密 [secrets.yaml](../secrets/secrets.yaml)。普通 Linux 以后添加需要解密的机密时再恢复 |
 | **Obsidian 笔记** | `~/Documents/obsidian` | 笔记本体不在仓库里，主题和插件会自动同步 |
 | **Flatpak 应用数据** | `~/.var/app/<app-id>/` | Vesktop、qBittorrent、PrismLauncher、网易云、VLC、Haruna、Halloy、Bazecor 等登录态与存档 |
 | **浏览器与微信** | `~/.config/chromium`、`~/.xwechat` | 书签、登录态与聊天记录 |
@@ -51,7 +51,7 @@
 
 ### Fedora、Ubuntu、Arch 等普通 Linux 发行版
 
-先安装多用户版 Nix。在 `/etc/nix/nix.conf` 中合并以下设置，让 daemon 从 Numtide 下载五个 AI CLI 的已缓存版本，并通过清华 TUNA 镜像获取 Nixpkgs 软件包：
+先安装多用户版 Nix。在 `/etc/nix/nix.conf` 中合并以下设置，让 daemon 从 Numtide 下载 `antigravity-cli`（`agy`）和 `codex` 的缓存，并通过清华 TUNA 镜像获取 Nixpkgs 软件包：
 
 ```ini
 extra-experimental-features = nix-command flakes
@@ -70,7 +70,7 @@ nix run "$repo#homeConfigurations.$profile.config.programs.home-manager.package"
     switch --impure --flake "$repo#$profile"
 ```
 
-`--impure` 让 Home Manager 读取当前用户的 `USER` 和 `HOME`。切换后运行 `fish` 进入开发环境，以后用 `bd` 更新。首次切换可跳过 sops 密钥。在使用 Claude Code 的 DeepSeek API 前，将原密钥恢复到 `~/.config/sops/age/keys.txt` 并设为 `600`；在有 systemd 用户会话时运行 `bd` 即可解密。
+`--impure` 让 Home Manager 读取当前用户的 `USER` 和 `HOME`。切换后运行 `fish` 进入开发环境，以后用 `bd` 更新。此配置的 AI 工具只有 `agy` 和 `codex`。Claude Code 已禁用，安装时可跳过 sops 密钥。
 
 Fedora 桌面可用 `sudo dnf install kitty` 安装 Kitty。Zed 推荐官方 Linux 版，使用 Fedora 的 Vulkan 驱动，直接读取 `~/.config/zed/settings.json`。用日常用户安装：
 

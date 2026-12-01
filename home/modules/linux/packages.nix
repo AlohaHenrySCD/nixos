@@ -20,6 +20,8 @@
       squirreldisk # 图形化查看磁盘空间占用
 
       # AI 工具
+      llmAgents.opencode2 # 终端 AI 编程助手
+      llmAgents.t3code # 启动 T3 Code 编程工作区
       llmAgents.t3code-desktop
       chatgpt
 

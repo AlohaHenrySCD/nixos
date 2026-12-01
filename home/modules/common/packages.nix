@@ -36,8 +36,6 @@
 
       # AI 工具
       llmAgents.antigravity-cli
-      llmAgents.opencode2 # 终端 AI 编程助手
-      llmAgents.t3code # 启动 T3 Code 编程工作区
 
       # 语言与构建工具链
       pkg-config

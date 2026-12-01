@@ -1,10 +1,21 @@
-{ constants, pkgs, ... }:
+{
+  constants,
+  inputs,
+  pkgs,
+  ...
+}:
 {
   home.homeDirectory = "/Users/${constants.username}";
-  home.packages = [
-    pkgs.halloy # IRC 聊天客户端
-    pkgs.qbittorrent
-  ];
+  home.packages =
+    let
+      llmAgents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+    in
+    [
+      pkgs.halloy # IRC 聊天客户端
+      pkgs.qbittorrent
+      llmAgents.opencode2
+      llmAgents.t3code
+    ];
   targets.darwin.copyApps.enable = true;
   programs.fish = {
     shellAliases = {
