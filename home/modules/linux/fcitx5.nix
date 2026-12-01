@@ -8,10 +8,23 @@
   };
 
   home.file.".local/share/fcitx5/rime/default.custom.yaml".source = ../../rime-default.custom.yaml;
+  # 语法模型依赖本地 ~/.local/share/fcitx5/rime/wanxiang-lts-zh-hans.gram
+  # （上游 RIME-LMDG LTS 标签原地覆盖更新，不便固定 hash 纳入 nixpkgs）。
   home.file.".local/share/fcitx5/rime/rime_ice.custom.yaml".text = ''
     patch:
       "switches/@1/reset": 1
       "engine/processors/@before 0": lua_processor@*raw_on_symbol
+      grammar:
+        language: wanxiang-lts-zh-hans
+        collocation_max_length: 5
+        collocation_min_length: 2
+        collocation_penalty: -12
+        non_collocation_penalty: -12
+        weak_collocation_penalty: -24
+        rear_penalty: -18
+      "translator/contextual_suggestions": true
+      "translator/max_homophones": 7
+      "translator/max_homographs": 7
   '';
   home.file.".local/share/fcitx5/rime/lua/raw_on_symbol.lua".source = ../../rime-raw-on-symbol.lua;
 
