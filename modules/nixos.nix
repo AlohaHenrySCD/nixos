@@ -6,10 +6,10 @@
 }:
 {
   imports = [
-    ./modules/common/nix.nix
-    ./modules/flatpak.nix
-    ./modules/keyd.nix
-    ./modules/nirinit.nix
+    ./common/nix.nix
+    ./flatpak.nix
+    ./keyd.nix
+    ./nirinit.nix
   ];
 
   # ── 用户与权限 ──

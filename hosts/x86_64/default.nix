@@ -5,7 +5,7 @@
 }:
 {
   imports = [
-    ../../configuration.nix
+    ../../modules/nixos.nix
     ./hardware-configuration.nix
   ];
 

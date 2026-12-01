@@ -1,0 +1,26 @@
+final: prev:
+let
+  inherit (final) callPackage;
+  inherit (prev) lib stdenv;
+in
+{
+  ecdict-stardict = callPackage ./ecdict-stardict.nix { };
+  jetbrains-sans = callPackage ./jetbrains-sans.nix { };
+  lxgw-wenkai-gb-screen = callPackage ./lxgw-wenkai-gb-screen.nix { };
+}
+// lib.optionalAttrs stdenv.hostPlatform.isLinux {
+  pomotroid = callPackage ./pomotroid.nix { };
+  quit-focused-app = callPackage ./quit-focused-app { };
+  squirreldisk = callPackage ./squirreldisk.nix { };
+  waybar-niri-windows = callPackage ./waybar-niri-windows.nix { };
+}
+//
+  lib.optionalAttrs
+    (builtins.elem stdenv.hostPlatform.system [
+      "aarch64-linux"
+      "x86_64-linux"
+    ])
+    {
+      deepseek-harness-uncensored = callPackage ./deepseek-harness-uncensored.nix { };
+      pigma = callPackage ./pigma.nix { };
+    }

@@ -19,11 +19,11 @@ let
 in
 {
   imports = [
-    ../home/modules/common/git.nix
-    ../home/modules/common/ssh.nix
-    ../home/modules/common/fish.nix
-    ../home/modules/common/starship.nix
-    ../home/modules/common/helix.nix
+    ../modules/common/git.nix
+    ../modules/common/ssh.nix
+    ../modules/common/fish.nix
+    ../modules/common/starship.nix
+    ../modules/common/helix.nix
   ];
 
   home = {

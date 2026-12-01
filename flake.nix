@@ -64,7 +64,7 @@
             inherit inputs constants;
             theme = import ./theme.nix { inherit pkgs; };
           };
-          modules = [ ./home-minimal ];
+          modules = [ ./home/standalone/minimal.nix ];
         };
       mkHomeLinux =
         system:
@@ -83,7 +83,7 @@
           };
           modules = [
             inputs.sops-nix.homeManagerModules.sops
-            ./home-linux
+            ./home/standalone/linux.nix
           ];
         };
       sharedTheme =
@@ -137,7 +137,7 @@
         };
     in
     {
-      overlays.default = import ./overlays;
+      overlays.default = import ./packages/overlay.nix;
 
       homeConfigurations = {
         linux-x86_64-linux = mkHomeLinux "x86_64-linux";
@@ -184,7 +184,7 @@
         };
         modules = [
           sharedTheme
-          ./darwin-configuration.nix
+          ./modules/darwin.nix
           home-manager.darwinModules.home-manager
           {
             home-manager = {

@@ -9,7 +9,7 @@
 {
   imports = [
     inputs.nixos-apple-silicon.nixosModules.default
-    ../../configuration.nix
+    ../../modules/nixos.nix
     ./hardware-configuration.nix
     ./kernel.nix
   ];

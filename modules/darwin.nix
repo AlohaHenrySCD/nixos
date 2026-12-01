@@ -4,7 +4,7 @@
   ...
 }:
 {
-  imports = [ ./modules/common/nix.nix ];
+  imports = [ ./common/nix.nix ];
 
   nixpkgs.hostPlatform = "aarch64-darwin";
 

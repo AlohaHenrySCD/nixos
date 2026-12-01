@@ -10,10 +10,10 @@
 
 - `flake.nix`：仅保留 inputs 与配置装配；`nixpkgs-kernel` 与 `nixos-apple-silicon` 为刻意固定版本（见 `hosts/asahi/kernel.nix`），不要顺手升级。
 - `constants.nix` / `theme.nix`：共享用户与代理常量、Everforest 配色、字体、光标及 `theme.render` 模板工具；优先复用，避免在各模块硬编码。
-- `overlays/default.nix` + `packages/`：本地自定义包统一通过 overlay 暴露为 `pkgs.<name>`，避免在业务模块中分散 `callPackage`。
-- `configuration.nix`、`darwin-configuration.nix`、`modules/`：跨 NixOS/Darwin 的公共系统配置放 `modules/common/`；Linux 共享系统模块放 `modules/` 与 `configuration.nix`；macOS 系统配置放 `darwin-configuration.nix`。
+- `packages/overlay.nix`：本地自定义包统一通过 overlay 暴露为 `pkgs.<name>`，避免在业务模块中分散 `callPackage`。
+- `modules/`：NixOS 系统入口为 `modules/nixos.nix`，macOS 系统入口为 `modules/darwin.nix`，共用配置放 `modules/common/`。
 - `hosts/<host>/`：主机专属系统配置放 `hosts/<host>/`，主机专属用户配置放 `hosts/<host>/home.nix`（通过 `flake.nix` 的 `hostHomeModules` 注入）；注意继承关系（如 `asahi-debug` 继承 `hosts/asahi` 并共用 `hosts/asahi/home.nix`）。
-- `home/`：Home Manager 共享层为 `home/home.nix` 与 `home/modules/common/`，平台层分别为 `home/linux.nix` + `home/modules/linux/` 与 `home/darwin.nix`。
+- `home/`：Home Manager 共享层为 `home/home.nix` 与 `home/modules/common/`，平台层分别为 `home/linux.nix` + `home/modules/linux/` 与 `home/darwin.nix`。独立配置入口放 `home/standalone/`。
 - `secrets/`：机密统一经 `sops-nix` 加密管理，不写入明文凭据。
 
 # 配置与实现规范

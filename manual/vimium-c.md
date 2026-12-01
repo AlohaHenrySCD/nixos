@@ -105,4 +105,4 @@ Esc cancels an active hint/search/chooser. On restricted browser pages or when a
 
 ---
 
-[Saved export](../home/vimium-c.json) · [Extension installation](../configuration.nix) · [Per-mode mapping reference](https://github.com/gdh1995/vimium-c/wiki/Use-in-another-keyboard-layout#per-mode-mapkey) · Updated 2026-11-16 · [Index](shortcuts.md) · [Find by task](task-index.md)
+[Saved export](../home/vimium-c.json) · [Extension installation](../modules/nixos.nix) · [Per-mode mapping reference](https://github.com/gdh1995/vimium-c/wiki/Use-in-another-keyboard-layout#per-mode-mapkey) · Updated 2026-11-16 · [Index](shortcuts.md) · [Find by task](task-index.md)

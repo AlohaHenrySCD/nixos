@@ -103,7 +103,7 @@ Abbreviations expand when followed by a space. These are typed commands, not sim
 | `ove` | `ov --exec --` |
 | `ns` | `nix-shell --run fish` |
 | `ur` | `uv run` |
-| `jlog` | `journalctl -b -x --all --no-pager` on NixOS and standalone `home-linux` |
+| `jlog` | `journalctl -b -x --all --no-pager` on NixOS and in the standalone Linux profile |
 | `rm` | `trash-put` |
 | `cr`, `co` | `codex resume`, `codex` |
 | `lg` | `lazygit` |
@@ -113,7 +113,7 @@ Abbreviations expand when followed by a space. These are typed commands, not sim
 | `y` | Open Yazi and change Fish's directory to the directory selected on exit |
 | `mkcd DIR` | Create a directory and enter it |
 | `manrg COMMAND PATTERN` | Search a man page with three lines of context |
-| `bd` | Switch the current NixOS host, the `macbook` system on Darwin, or the standalone `home-linux` profile from `~/my-nix` |
+| `bd` | Switch the current NixOS host, the `macbook` system on Darwin, or the standalone Linux profile from `~/my-nix` |
 | `bd-debug` | Rebuild/switch `asahi-debug` with `--impure` (Asahi only) |
 
 

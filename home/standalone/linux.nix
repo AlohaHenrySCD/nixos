@@ -47,7 +47,7 @@ let
   '';
 in
 {
-  imports = [ ../home/home.nix ];
+  imports = [ ../home.nix ];
 
   targets.genericLinux = {
     enable = true;
@@ -57,7 +57,6 @@ in
   programs.home-manager.enable = true;
   # Fedora already provides .bashrc and .bash_profile; leave both to the distro.
   programs.bash.enable = lib.mkForce false;
-  # home-linux only keeps antigravity-cli and codex.
   programs.claude-code.enable = lib.mkForce false;
   programs.kitty.package = lib.mkForce null;
   programs.zed-editor.package = lib.mkForce null;
