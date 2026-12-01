@@ -14,7 +14,6 @@
       pkgs.halloy # IRC 聊天客户端
       pkgs.qbittorrent
       llmAgents.opencode2
-      llmAgents.t3code
     ];
   targets.darwin.copyApps.enable = true;
   programs.fish = {

@@ -36,6 +36,7 @@
 
       # AI 工具
       llmAgents.antigravity-cli
+      llmAgents.t3code # 用 t3 启动浏览器编程工作区
 
       # 语言与构建工具链
       pkg-config
