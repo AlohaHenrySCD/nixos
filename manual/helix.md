@@ -8,7 +8,7 @@ Helix 25.07.1 · Your current layout
 
 ## On this page
 
-[Movement](#movement) · [Selection and text objects](#selection-and-text-objects) · [Search and matching](#search-and-matching) · [Editing](#editing)
+[Movement](#movement) · [Bookmarks and jump history](#bookmarks-and-jump-history) · [Selection and text objects](#selection-and-text-objects) · [Search and matching](#search-and-matching) · [Editing](#editing)
 
 [Clipboard, registers and macros](#clipboard-registers-and-macros) · [Files and tools](#files-and-tools) · [Splits and view](#splits-and-view) · [Code, diagnostics and Git](#code-diagnostics-and-git)
 
@@ -45,8 +45,25 @@ In select mode, movements extend the selection. `f/F/t/T` wait for a target char
 | `g → w` | Jump to a two-character label |
 | `Alt+b`; `Alt+e` | Move to beginning / end of the parent node |
 | `[ → p`; `] → p` | Go to previous / next paragraph |
-| `Ctrl+o`; `Ctrl+i` / `Tab` | Jump backward / forward on jumplist |
-| `Ctrl+s` | Save current selection to jumplist |
+
+### Bookmarks and jump history
+
+Each split keeps up to 30 jumplist entries for the current session. Each entry remembers the file and selection, so you can return across files or restore multiple cursors.
+
+| Shortcut | Use |
+| --- | --- |
+| `Ctrl+s` | Bookmark the current selection before moving on |
+| `Ctrl+o` / `Ctrl+i` (or `Tab` for forward) | Go back / forward in this split’s history |
+| `Space → j` | Browse entries from all splits and press `Enter` to restore one |
+
+**When Helix saves the starting selection automatically**
+
+- **Line jumps.** Jump to the start or last line with `gg` / `ge`, or to a numbered line with `42G`, `42gg` or `:goto 42` followed by `Enter`.
+- **Regex prompts.** Press `Enter` to confirm a nonempty, valid pattern for search (`/`, `?`) or selection (`s`, `S`, `K`, `Alt+K`). You can preview matches and cancel with `Esc` without adding an entry.
+- **File switches.** Open a file or buffer in the current split with `Space → f` or `Space → b`, or return to the last file with `ga`.
+- **Code navigation.** Jump to a definition, declaration, type definition, implementation or reference (`gd`, `gD`, `gy`, `gi`, `gr`), or open a result from a symbol or diagnostic picker.
+
+Ordinary movement, paging, `gw` label jumps and stepping through matches with `n` / `N` skip the jumplist. For example, after `/foo → Enter → n → n`, one `Ctrl+o` returns to where you started the search.
 
 ## Selection and text objects
 
@@ -149,7 +166,6 @@ Select first, then edit. `mi` = inside; `ma` = around. Follow with `w/W` word, `
 | `Space → e` | Open file explorer in workspace root |
 | `Space → E` | Open file explorer at current buffer's directory |
 | `Space → b` | Open buffer picker |
-| `Space → j` | Open jumplist picker |
 | `Space → g` | Open changed file picker |
 | `Space → c` | Close current buffer; select: comment/uncomment selections |
 | `Space → ?` | Open command palette |
