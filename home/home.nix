@@ -43,6 +43,16 @@
   };
 
   home.file.".gemini/config/AGENTS.md".source = ./antigravity-agents.md;
+  # T3 为每个 Antigravity 实例指定独立的 --gemini-dir。
+  # 激活时将已有实例链接到共享规则，新实例在下次激活时纳入。
+  home.activation.t3AntigravityAgents = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    for instance in "$HOME"/.t3/userdata/providers/antigravity/*; do
+      [[ -d "$instance" ]] || continue
+      run ${pkgs.coreutils}/bin/mkdir -p "$instance/config"
+      run ${pkgs.coreutils}/bin/ln -sfnT "$HOME/.gemini/config/AGENTS.md" "$instance/config/AGENTS.md"
+    done
+  '';
+
   xdg.configFile."tlrc/config.toml".source = ./tlrc.toml;
 
   # Euporie writes settings and recent files back to this file. Keep a writable
