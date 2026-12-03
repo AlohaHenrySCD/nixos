@@ -30,6 +30,7 @@ let
       flags."chromium-flags.conf" = ''
         --password-store=kwallet6
         --blink-settings=preferredColorScheme=1
+        --enable-blink-features=MiddleClickAutoscroll
         --user-data-dir=${config.xdg.configHome}/chromium
         --remote-debugging-address=127.0.0.1
         --remote-debugging-port=9222
