@@ -174,12 +174,15 @@ in
             (
               [
                 "xdg-config/fontconfig:ro"
-                # 目录挂载把配置映射到 $XDG_CONFIG_HOME，单文件挂载让 Flatpak 解析 Home Manager 软链目标。
-                "xdg-config/gtk-3.0:ro"
+                # 取消应用自带的 GTK 目录挂载，避免 bwrap 将文件挂载到目录中的 Home Manager 软链上。
+                "!xdg-config/gtk-3.0"
                 "xdg-config/gtk-3.0/settings.ini:ro"
-                "xdg-config/gtk-4.0:ro"
+                "xdg-config/gtk-3.0/gtk.css:ro"
+                "xdg-config/gtk-3.0/colors.css:ro"
+                "!xdg-config/gtk-4.0"
                 "xdg-config/gtk-4.0/settings.ini:ro"
                 "xdg-config/gtk-4.0/gtk.css:ro"
+                "xdg-config/gtk-4.0/colors.css:ro"
               ]
               ++ map (path: "${path}:ro") (
                 fontPaths
