@@ -4,6 +4,7 @@ let
     hostname = "github.com";
     user = "git";
     identityFile = "~/.ssh/${key}";
+    identitiesOnly = true;
   };
 in
 {
@@ -23,6 +24,7 @@ in
         ControlPersist = "no";
       };
       blog = mkGithubHost "id_ed25519_blog";
+      linux = mkGithubHost "id_ed25519_linux";
       my-nix = mkGithubHost "id_ed25519";
       nixpkgs = mkGithubHost "id_ed25519_nixpkgs";
     };
