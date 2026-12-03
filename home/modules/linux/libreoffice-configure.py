@@ -7,7 +7,8 @@ from pathlib import Path
 
 from lxml import etree
 
-OOR = "{http://openoffice.org/2001/registry}"
+REGISTRY = "http://openoffice.org/2001/registry"
+OOR = f"{{{REGISTRY}}}"
 
 
 def disable_check(root, setting):
@@ -30,7 +31,12 @@ def disable_check(root, setting):
             prop.set(OOR + "op", "fuse")
             changed = True
         values = prop.findall("value")
-        if len(values) == 1 and not values[0].attrib and not len(values[0]) and values[0].text == "false":
+        if (
+            len(values) == 1
+            and values[0].text == "false"
+            and not values[0].attrib
+            and len(values[0]) == 0
+        ):
             continue
         for value in values:
             prop.remove(value)
@@ -39,14 +45,21 @@ def disable_check(root, setting):
     return changed
 
 
+def file_status(path):
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None, 0o600
+    return (info.st_ino, info.st_ctime_ns), stat.S_IMODE(info.st_mode)
+
+
 def main():
     config_file = Path(sys.argv[1])
-    try:
-        mode = stat.S_IMODE(config_file.stat().st_mode)
+    revision, mode = file_status(config_file)
+    if revision is None:
+        tree = etree.ElementTree(etree.Element(OOR + "items", nsmap={"oor": REGISTRY}))
+    else:
         tree = etree.parse(config_file, etree.XMLParser(strip_cdata=False, huge_tree=True))
-    except FileNotFoundError:
-        mode = 0o600
-        tree = etree.ElementTree(etree.Element(OOR + "items", nsmap={"oor": OOR[1:-1]}))
 
     root = tree.getroot()
     if root.tag != OOR + "items":
@@ -60,24 +73,23 @@ def main():
         return
 
     config_file.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=config_file.parent, delete=False) as tmp:
-        try:
-            tree.write(tmp, encoding="UTF-8", xml_declaration=True)
-            tmp.flush()
-            os.fchmod(tmp.fileno(), mode)
-            # 本地配置的 .lock 可在退出后残留。替换前检查实际的进程。
-            probe = subprocess.run(
-                [sys.argv[2], "-u", str(os.getuid()), "-x", "soffice.bin"],
-                stdout=subprocess.DEVNULL,
-            )
-            if probe.returncode == 0:
-                print("Close LibreOffice and rerun activation to apply its settings.", file=sys.stderr)
-                return
-            if probe.returncode != 1:
-                probe.check_returncode()
-            os.replace(tmp.name, config_file)
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(dir=config_file.parent) as directory:
+        tmp = Path(directory) / config_file.name
+        tree.write(tmp, encoding="UTF-8", xml_declaration=True)
+        tmp.chmod(mode)
+        # 本地配置的 .lock 可在退出后残留。应用也可能在合并期间保存并退出。
+        probe = subprocess.run(
+            [sys.argv[2], "-u", str(os.getuid()), "-x", "soffice.bin"],
+            stdout=subprocess.DEVNULL,
+        )
+        if probe.returncode == 0:
+            print("Close LibreOffice and rerun activation to apply its settings.", file=sys.stderr)
+            return
+        if probe.returncode != 1:
+            probe.check_returncode()
+        if file_status(config_file) != (revision, mode):
+            sys.exit(f"{config_file} changed during activation. Rerun activation.")
+        os.replace(tmp, config_file)
 
 
 if __name__ == "__main__":

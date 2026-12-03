@@ -11,11 +11,13 @@
       python = pkgs.python3.withPackages (ps: [ ps.lxml ]);
     in
     lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run ${python}/bin/python3 ${./libreoffice-configure.py} ${lib.escapeShellArgs [
-        "${config.xdg.configHome}/libreoffice/4/user/registrymodifications.xcu"
-        "${pkgs.procps}/bin/pgrep"
-        "/org.openoffice.Office.Linguistic/SpellChecking/IsSpellAuto"
-        "/org.openoffice.Office.Linguistic/GrammarChecking/IsAutoCheck"
-      ]}
+      run ${python}/bin/python3 ${./libreoffice-configure.py} ${
+        lib.escapeShellArgs [
+          "${config.xdg.configHome}/libreoffice/4/user/registrymodifications.xcu"
+          "${pkgs.procps}/bin/pgrep"
+          "/org.openoffice.Office.Linguistic/SpellChecking/IsSpellAuto"
+          "/org.openoffice.Office.Linguistic/GrammarChecking/IsAutoCheck"
+        ]
+      }
     '';
 }
