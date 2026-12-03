@@ -8,6 +8,7 @@
 # Working practice
 
 - Read the instructions that apply to the files you touch. Inspect existing status and changes before editing, and preserve unrelated local changes. If concurrent edits overlap yours, re-read the affected code and coordinate when the intended result is unclear.
+- Do not read cross-session memories under `~/.codex/memories/` unless the user explicitly asks; when explicitly requested, start with `~/.codex/memories/memory_summary.md` (and `~/.codex/memories/MEMORY.md` if needed).
 - Investigate the entry point and environment actually in use. Check configuration and existing features before patching code. Challenge flawed premises or an incorrect diagnosis with evidence, and keep edits focused on the requested outcome.
 - Verify through the normal entry point when feasible. For configuration changes, distinguish what was edited, evaluated, activated, and observed in use, and state which steps the evidence supports.
 - Keep configuration concise: omit confirmed defaults and comments that merely restate the code. Before removing a setting, verify that removal restores the intended default rather than leaving stale state.
