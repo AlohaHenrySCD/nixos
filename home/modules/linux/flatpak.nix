@@ -10,7 +10,6 @@ let
   # filesystems 列出单个应用额外可访问的路径，同时启用该应用的覆盖文件。
   # env 写入覆盖文件的 Environment 段，flags 将文件名映射到启动参数文本。
   # stamp 是应用配置目录中的标记文件名，激活时创建。
-  # mimeTypes 将 MIME 类型或 URI 协议映射到默认的桌面入口。
   apps = {
     bazecor.id = "com.dygma.bazecor";
     halloy.id = "org.squidowl.halloy";
@@ -20,11 +19,8 @@ let
     prismlauncher.id = "org.prismlauncher.PrismLauncher";
     qbittorrent.id = "org.qbittorrent.qBittorrent";
     vlc.id = "org.videolan.VLC";
-    vesktop = rec {
-      id = "dev.vencord.Vesktop";
-      mimeTypes."x-scheme-handler/discord" = "${id}.desktop";
-    };
-    chromium = rec {
+    vesktop.id = "dev.vencord.Vesktop";
+    chromium = {
       id = "org.chromium.Chromium";
       wrapper = true;
       flags."chromium-flags.conf" = ''
@@ -37,14 +33,6 @@ let
       '';
       # Chromium 启动器用此标记跳过旧配置的同步解绑，保留共用配置的同步状态。
       stamp = "chromium-profiles-unlinked-stamp";
-      mimeTypes = lib.genAttrs [
-        "text/html"
-        "x-scheme-handler/about"
-        "x-scheme-handler/http"
-        "x-scheme-handler/https"
-        "x-scheme-handler/mailto"
-        "x-scheme-handler/unknown"
-      ] (_: "${id}.desktop");
     };
     kazumi = {
       id = "io.github.Predidit.Kazumi";
@@ -56,26 +44,20 @@ let
         MESA_LOADER_DRIVER_OVERRIDE = "zink";
       };
     };
-    libreoffice = rec {
+    libreoffice = {
       id = "org.libreoffice.LibreOffice";
       wrapper = true;
       filesystems = [ "xdg-config/libreoffice" ];
       # LibreOffice has host access and can read the Home Manager font rules directly.
       env.FONTCONFIG_FILE = "/etc/fonts/fonts.conf";
-      mimeTypes = {
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" = "${id}.writer.desktop";
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation" =
-          "${id}.impress.desktop";
-      };
     };
-    obsidian = rec {
+    obsidian = {
       id = "md.obsidian.Obsidian";
       wrapper = true;
       filesystems = [ "xdg-config/obsidian" ];
       flags."obsidian/user-flags.conf" = ''
         --user-data-dir=${config.xdg.configHome}/obsidian
       '';
-      mimeTypes."x-scheme-handler/obsidian" = "${id}.desktop";
     };
     wechat = {
       id = "com.tencent.WeChat";
@@ -96,17 +78,13 @@ in
 {
   config = lib.mkMerge [
     {
-      # ── 命令、默认程序与安装 ──
+      # ── 命令与安装 ──
       home.packages = lib.mapAttrsToList (
         name: app:
         pkgs.writeShellScriptBin name ''
           exec ${pkgs.flatpak}/bin/flatpak run --user ${app.id} "$@"
         ''
       ) (lib.filterAttrs (_: app: app.wrapper or false) apps);
-
-      xdg.mimeApps.defaultApplications = lib.mergeAttrsList (
-        map (app: app.mimeTypes or { }) (lib.attrValues apps)
-      );
 
       systemd.user.services.flatpak-sync =
         let

@@ -21,6 +21,7 @@
     ./modules/linux/fuzzel.nix
     ./modules/linux/gtk.nix
     ./modules/linux/libreoffice.nix
+    ./modules/linux/mime.nix
     ./modules/linux/obsidian.nix
     ./modules/linux/plasma.nix
   ];
@@ -71,25 +72,10 @@
     };
   };
 
-  # ── 文件与默认程序 ──
+  # ── 用户目录 ──
   xdg.userDirs = {
     enable = true;
     createDirectories = true;
   };
 
-  xdg.mimeApps = {
-    enable = true;
-    defaultApplications = {
-      "inode/directory" = "org.kde.dolphin.desktop";
-      "x-scheme-handler/clash" = "clash-verge.desktop";
-      "x-scheme-handler/clash-verge" = "clash-verge.desktop";
-      "x-scheme-handler/codex" = "chatgpt.desktop";
-      "x-scheme-handler/t3code" = "com.t3tools.T3Code.desktop";
-      "x-scheme-handler/dshu" = "deepseek-harness-uncensored.desktop";
-    };
-  };
-  xdg.configFile."mimeapps.list".force = true;
-
-  xdg.dataFile."dbus-1/services/org.freedesktop.FileManager1.service".source =
-    "${pkgs.kdePackages.dolphin}/share/dbus-1/services/org.kde.dolphin.FileManager1.service";
 }
