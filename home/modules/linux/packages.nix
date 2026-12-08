@@ -40,6 +40,7 @@
       libnotify
 
       # 硬件与调试
+      bazecor # 配置 Dygma 键盘
       polychromatic # 配置雷蛇设备的灯效等设置
     ];
 

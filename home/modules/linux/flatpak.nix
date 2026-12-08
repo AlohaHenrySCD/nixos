@@ -11,7 +11,6 @@ let
   # env 写入覆盖文件的 Environment 段，flags 将文件名映射到启动参数文本。
   # stamp 是应用配置目录中的标记文件名，激活时创建。
   apps = {
-    bazecor.id = "com.dygma.bazecor";
     halloy.id = "org.squidowl.halloy";
     haruna.id = "org.kde.haruna";
     netease.id = "com.github.gmg137.netease-cloud-music-gtk";

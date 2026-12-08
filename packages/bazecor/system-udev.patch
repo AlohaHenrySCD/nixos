@@ -1,0 +1,46 @@
+--- a/src/main/utils/udev.ts
++++ b/src/main/utils/udev.ts
+@@ -1,5 +1,4 @@
+ import { BrowserWindow, dialog, MessageBoxOptions } from "electron";
+-import fs from "fs";
+ import * as sudo from "sudo-prompt";
+ import log from "electron-log/main";
+ import path from "path";
+@@ -23,36 +22,12 @@
+
+ const udevRuleFilename = "60-dygma.rules";
+
+-// https://www.freedesktop.org/software/systemd/man/latest/udev.html
+-const udevRuleDirLookup = [
+-  "/usr/lib/udev/rules.d/", // system rules
+-  "/usr/local/lib/udev/rules.d/", // system rules (alternative)
+-  "/run/udev/rules.d/", // volatile runtime rules
+-  "/etc/udev/rules.d", // local administration rules
+-  "/run/host/etc/udev/rules.d", // FYI: flatpak-builder `--filesystem=host-etc` bind-mounts `/etc/` to `/run/host/etc/`.
+-];
+-
+ // Keep this top-level `filename` (full path) and `udevRulesToWrite`: the AUR bazecor-git PKGBUILD appends
+ // `process.stdout.write(filename)` / `process.stdout.write(udevRulesToWrite)` to this file and runs it with
+ // ts-node to package the rules, so renaming either breaks that build.
+ const filename = path.join("/etc/udev/rules.d", udevRuleFilename);
+
+-const checkUdev = () => {
+-  try {
+-    for (const dir of udevRuleDirLookup) {
+-      const rulePath = path.join(dir, udevRuleFilename);
+-      if (fs.existsSync(rulePath)) {
+-        const currentUdevRules = fs.readFileSync(rulePath, "utf-8");
+-        if (currentUdevRules.trim() === udevRulesToWrite.trim()) {
+-          return true;
+-        }
+-      }
+-    }
+-  } catch (err) {
+-    log.error(err);
+-  }
+-  return false;
+-};
++const checkUdev = () => true;
+
+ const showMissingPolkitErrorDialog = (mainWindow: BrowserWindow, error: any) => {
+   log.verbose(`stdout: ${error.message}`);

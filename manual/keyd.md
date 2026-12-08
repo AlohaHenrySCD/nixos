@@ -14,69 +14,65 @@ All keys in this section are **physical** keys.
 
 | Physical key | Output / action |
 | --- | --- |
+| `` ` `` (Grave) | Tap for `Ctrl+Shift+F12` (Fcitx5 toggle) or hold for 150 ms for `Caps Lock` |
 | `1`, `2` | `Ctrl+Shift+C`, `Ctrl+Shift+V` (terminal copy/paste) |
 | `3`, `4`, `5` | `Ctrl+C`, `Ctrl+V`, `Ctrl+X` |
 | `6`, `7` | Brightness down / up |
 | `8`, `9`, `0` | Mute / volume down / volume up |
-| Caps Lock | Backspace |
-| Backspace | `Ctrl+Shift+F12` (Fcitx5 toggle) |
-| Esc; Left Meta (Mac) / Left Alt (PC) | Esc |
-| Left Shift | Delete |
-| Left Alt (Mac) / Left Super (PC) | Caps Lock |
-| Left Ctrl | Hold the `num` layer |
-| Right Meta (Mac) / Right Alt (PC) | Hold the `plain` layer |
-| Right Alt (Mac) / Right Ctrl (PC) | Hold the `nav` layer |
+| Esc, Caps Lock | `Esc` |
+| Backspace | Toggle the `plain` layer for literal digits, letters and punctuation. Press again to return. |
+| Left Shift | `Backspace` |
+| Right Shift | `Delete` |
+| Left Ctrl | Toggle the `raw` layer. Press again to return. |
+| Left Alt (Mac) / Left Super (PC) | Hold the `symbol` layer |
+| Left Meta (Mac) / Left Alt (PC) | Hold the `num` layer |
+| Right Meta (Mac) / Right Alt (PC) | Hold the `nav` layer |
+| Right Alt (Mac) / Right Ctrl (PC) | Disabled (`noop`) on the main layer. Sends `@` on the symbol layer. |
 | Mouse back / forward button | Hold Ctrl / Meta (default device group) |
 
-These home-row keys use `overloadt(..., 130)`: tap for the character, hold for the modifier/layer, with a 130 ms timeout.
+Tap a home-row key to type its character, or hold it for 150 ms to use the modifier or layer below.
 
 | Physical key | Hold action |
 | --- | --- |
 | `a` | Alt |
 | `s`, `l` | Meta / Super |
 | `d`, `k` | Shift |
-| `f` | `nav` layer |
-| `j` | `num` layer |
+| `f`, `j` | Ctrl |
+| `g`, `h` | `symbol` layer |
 | `;` | AltGr |
-| `v`, `m` | Ctrl |
-| `c`, `,` | `symbol` layer |
 
-The `plain` layer restores literal letters, number-row digits and the listed punctuation keys while held. It does not restore every physical modifier key.
+Backspace switches `1…0` and the 30 letter and punctuation keys to literal input. In this `plain` layer, the edge keys and bottom-row layer keys keep their main-layer actions. Left Ctrl switches to `raw`, which restores native behavior to every remapped keyboard key except Left Ctrl itself.
 
 ## Navigation layer
 
-Hold Right Alt (Mac) / Right Ctrl (PC) or hold `f` long enough to activate the layer.
+Hold Right Meta (Mac) / Right Alt (PC).
 
 | Physical keys | Outputs in the same order |
 | --- | --- |
 | `j k l ;` | Left, Down, Up, Right arrows |
-| `s d` | Page Up, Page Down |
-| `m /` | Home, End |
+| `m , . /` | Home, Page Down, Page Up, End |
 | `w e` | `Ctrl+Shift+U`, `Ctrl+Shift+D` (Kitty half-page scroll) |
-| `x c` | `Ctrl+U`, `Ctrl+D` (application-dependent) |
-| `u i o p` | Literal `h j k l`, for applications using conventional Vim directions |
+| `s d` | `Ctrl+U`, `Ctrl+D` (application-dependent) |
 
-Disabled navigation positions: `q r t y a f g h z v b n , .`.
+`1…0`, `-`, `=` and `q r t y u i o p a f g h z x c v b n` are disabled. Grave keeps its main-layer behavior.
 
 ## Number and function-key layer
 
-Hold Left Ctrl or hold `j` long enough to activate the layer.
+Hold Left Meta (Mac) / Left Alt (PC).
 
 | Physical keys | Outputs in the same order |
 | --- | --- |
-| `w e r` | `9 8 7` |
-| `a s d f` | `3 2 1 0` |
-| `x c v` | `6 5 4` |
-| `k l ;` | F1, F2, F3 |
-| `, . /` | F4, F5, F6 |
-| `i o p` | F7, F8, F9 |
-| `g b t` | F10, F11, F12 |
+| `q w e r t y u i o p` | F1…F10 |
+| `b n` | F11, F12 |
+| `a s d f g h j k l ;` | `1 2 3 4 5 6 7 8 9 0`. Tap `s` / `l` for `2` / `9`, or hold for 150 ms for Super. Tap `f` / `j` for `4` / `7`, or hold for 150 ms for Ctrl. |
+| `z x c v` | `+`, `-`, `*`, `/` |
+| `m , . /` | `-`, `=`, `.`, `%` |
 
-Disabled number-layer positions: `q y u h j z n m`.
+`1…0`, `-` and `=` are disabled. Grave keeps its main-layer behavior.
 
 ## Symbol layer
 
-Hold `c` or `,` long enough to activate the layer. Use the opposite layer key when you need the symbol at its own position.
+Hold Left Alt (Mac) / Left Super (PC), or hold `g` or `h` for 150 ms. To type `&` on `g`, hold `h`. To type `#` on `h`, hold `g`. The bottom-row symbol key works for both.
 
 | Physical keys | Outputs in the same order |
 | --- | --- |
@@ -86,25 +82,28 @@ Hold `c` or `,` long enough to activate the layer. Use the opposite layer key wh
 | `h j k l ;` | `#`, `(`, `)`, `"`, `;` |
 | `z x c v b` | `~`, `?`, `[`, `]`, `+` |
 | `n m , . /` | Backslash, `*`, `,`, `.`, `/` |
-| Left Alt, Right Alt (Mac) · Left Super, Right Ctrl (PC) | `%`, `@` |
+| Left Ctrl, Right Alt (Mac) / Right Ctrl (PC) | `%`, `@` |
 
-In **all three** layers (`nav`, `num`, `symbol`), physical `1…0` become: brightness down, brightness up, previous track, play/pause, next track, Sleep, no action, mute, volume down, volume up. The Sleep output has no explicit Niri binding in this repository.
+`1…0`, `-` and `=` are disabled (`noop`) on the symbol, number and navigation layers. Grave keeps its main-layer behavior on all three.
 
 ## Useful sequences
 
 | Shortcut | Use |
 | --- | --- |
-| `1 → switch app → 2` | Copy/paste terminal text; ordinary GUI copy/paste uses physical 3/4 |
-| `hold Right Alt (Mac) / Right Ctrl (PC) + w / e` | Scroll Kitty history up/down |
-| `hold Left Ctrl + l / k` | Screenshot selector / screen screenshot |
-| `hold Right Meta (Mac) / Right Alt (PC) + number row` | Type literal digits |
-| `hold s + t` | Super+T: open Kitty |
-| `hold , + c / v` | Type [ / ] |
-| `physical Backspace → type pinyin` | Toggle Fcitx5 and compose text |
-| `physical Caps Lock` | Delete the previous character |
+| `1 → switch app → 2` | Copy/paste terminal text. Use physical `3` / `4` for ordinary GUI copy/paste. |
+| Hold Right Meta (Mac) / Right Alt (PC) + `w` / `e` | Scroll Kitty history up / down by half a page |
+| Hold Left Meta (Mac) / Left Alt (PC) + `w` / `q` | Open the screenshot selector (F2) / take a screen screenshot (F1) |
+| Hold Left Meta (Mac) / Left Alt (PC) + `a…;` | Type digits `1…0`. Hold `s` / `l` for Super combinations or `f` / `j` for Ctrl combinations. |
+| Tap Backspace | Toggle the `plain` layer on / off |
+| Tap Left Ctrl | Toggle the original (`raw`) keyboard layout on / off |
+| Hold `s` + `t` | Open Kitty with Super+T |
+| Hold Left Alt (Mac) / Left Super (PC) or `g` / `h`, then press `c` / `v` | Type `[` / `]` |
+| Tap physical `` ` `` → type pinyin | Toggle Fcitx5 and compose text. Hold Grave for Caps Lock. |
+| Physical Left Shift / physical Right Shift | Delete the previous / next character (`Backspace` / `Delete`) |
+| Physical Caps Lock | Send `Esc` |
 
-Unlisted keys keep their inherited behavior. In the plain layer letters, digits and the listed punctuation are literal; the physical modifier keys are not all restored. The other keyboard/mouse group changes only mouse back/forward into held Ctrl/Super.
+Unlisted keys keep their inherited behavior. Press Backspace again to leave `plain`, or Left Ctrl again to leave `raw`. The default device group maps only the mouse back/forward buttons to held Ctrl/Super.
 
 ---
 
-[Asahi device selection](../hosts/asahi/default.nix) · [Shared keymap and mouse rules](../modules/keyd.nix) · Checked 2026-11-28 · [Index](shortcuts.md) · [Find by task](task-index.md)
+[Asahi device selection](../hosts/asahi/default.nix) · [Shared keymap and mouse rules](../modules/keyd.nix) · Checked 2026-12-09 · [Index](shortcuts.md) · [Find by task](task-index.md)

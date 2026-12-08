@@ -16,33 +16,44 @@
   # ── 键盘与鼠标 ──
   config.services.keyd =
     let
-      mediaRow = {
-        "1" = "brightnessdown";
-        "2" = "brightnessup";
-        "3" = "previoussong";
-        "4" = "playpause";
-        "5" = "nextsong";
-        "6" = "sleep";
-        "7" = "noop";
-        "8" = "mute";
-        "9" = "volumedown";
-        "0" = "volumeup";
-      };
+      topRowKeys =
+        lib.stringToCharacters "1234567890"
+        ++ [
+          "minus"
+          "equal"
+        ];
+      noopTopRow = lib.genAttrs topRowKeys (_: "noop");
       layerKeys = lib.stringToCharacters "qwertyuiopasdfghjklzxcvbnm" ++ [
         "semicolon"
         "comma"
         "dot"
         "slash"
       ];
-      mkNoopLayer = bindings: mediaRow // lib.genAttrs layerKeys (_: "noop") // bindings;
+      mkNoopLayer = bindings: noopTopRow // lib.genAttrs layerKeys (_: "noop") // bindings;
 
       mkLayeredSettings =
         {
           mainBottomRow,
           symbolBottomRow,
         }:
-        {
+        let
+          # raw 层按 main 的键集恢复 keyd 默认绑定，增删键位时两层保持同步。
+          rawDefaultFor =
+            key:
+            {
+              leftcontrol = "toggle(raw)";
+              leftshift = "layer(shift)";
+              rightshift = "layer(shift)";
+              leftalt = "layer(alt)";
+              rightalt = "layer(altgr)";
+              leftmeta = "layer(meta)";
+              rightmeta = "layer(meta)";
+              rightcontrol = "layer(control)";
+            }
+            .${key} or key;
+
           main = {
+            grave = "timeout(C-S-f12, 150, capslock)";
             "1" = "C-S-c";
             "2" = "C-S-v";
             "3" = "C-c";
@@ -54,31 +65,32 @@
             "9" = "volumedown";
             "0" = "volumeup";
 
-            capslock = "backspace";
-            backspace = "C-S-f12";
             esc = "esc";
-            leftshift = "delete";
+            capslock = "backspace";
+            backspace = "toggle(plain)";
+            leftshift = "esc";
+            rightshift = "delete";
 
-            a = "overloadt(alt, a, 130)";
-            s = "overloadt(meta, s, 130)";
-            d = "overloadt(shift, d, 130)";
-            f = "overloadt(nav, f, 130)";
-            j = "overloadt(num, j, 130)";
-            k = "overloadt(shift, k, 130)";
-            l = "overloadt(meta, l, 130)";
-            semicolon = "overloadt(altgr, semicolon, 130)";
-
-            c = "overloadt(symbol, c, 130)";
-            v = "overloadt(control, v, 130)";
-            m = "overloadt(control, m, 130)";
-            comma = "overloadt(symbol, comma, 130)";
+            a = "overloadt(alt, a, 150)";
+            s = "overloadt(meta, s, 150)";
+            d = "overloadt(shift, d, 150)";
+            f = "overloadt(control, f, 150)";
+            g = "overloadt(symbol, g, 150)";
+            h = "overloadt(symbol, h, 150)";
+            j = "overloadt(control, j, 150)";
+            k = "overloadt(shift, k, 150)";
+            l = "overloadt(meta, l, 150)";
+            semicolon = "overloadt(altgr, semicolon, 150)";
           }
           // mainBottomRow;
-
+        in
+        {
+          inherit main;
           plain = lib.genAttrs (lib.stringToCharacters "1234567890" ++ layerKeys) lib.id;
+          raw = lib.genAttrs (builtins.attrNames main) rawDefaultFor;
 
           symbol =
-            mediaRow
+            noopTopRow
             // {
               q = "`";
               w = "<";
@@ -116,51 +128,66 @@
             // symbolBottomRow;
 
           nav = mkNoopLayer {
+            "1" = "C-S-c";
+            "2" = "C-S-v";
+            "3" = "C-c";
+            "4" = "C-v";
+            "5" = "C-x";
+
             w = "C-S-u";
             e = "C-S-d";
-            u = "h";
-            i = "j";
-            o = "k";
-            p = "l";
 
-            s = "pageup";
-            d = "pagedown";
+            a = "C-a";
+            s = "C-u";
+            d = "C-d";
+            f = "C-f";
             j = "left";
             k = "down";
             l = "up";
             semicolon = "right";
 
-            x = "C-u";
-            c = "C-d";
+            x = "pageup";
+            c = "pagedown";
+            b = "C-b";
             m = "home";
+            comma = "pagedown";
+            dot = "pageup";
             slash = "end";
           };
 
           num = mkNoopLayer {
-            w = "9";
-            e = "8";
-            r = "7";
-            t = "f12";
-            i = "f7";
-            o = "f8";
-            p = "f9";
+            q = "f1";
+            w = "f2";
+            e = "f3";
+            r = "f4";
+            t = "f5";
+            y = "f6";
+            u = "f7";
+            i = "f8";
+            o = "f9";
+            p = "f10";
 
-            a = "3";
-            s = "2";
-            d = "1";
-            f = "0";
-            g = "f10";
-            k = "f1";
-            l = "f2";
-            semicolon = "f3";
+            a = "1";
+            s = "overloadt(meta, 2, 150)";
+            d = "3";
+            f = "overloadt(control, 4, 150)";
+            g = "5";
+            h = "6";
+            j = "overloadt(control, 7, 150)";
+            k = "8";
+            l = "overloadt(meta, 9, 150)";
+            semicolon = "0";
 
-            x = "6";
-            c = "5";
-            v = "4";
+            z = "+";
+            x = "-";
+            c = "*";
+            v = "/";
             b = "f11";
-            comma = "f4";
-            dot = "f5";
-            slash = "f6";
+            n = "f12";
+            m = "-";
+            comma = "=";
+            dot = ".";
+            slash = "%";
           };
         };
     in
@@ -188,14 +215,14 @@
           ids = config.my.keyd.keymapIds;
           settings = mkLayeredSettings {
             mainBottomRow = {
-              leftcontrol = "layer(num)";
-              leftalt = "capslock";
-              leftmeta = "esc";
-              rightmeta = "layer(plain)";
-              rightalt = "layer(nav)";
+              leftcontrol = "toggle(raw)";
+              leftalt = "layer(symbol)";
+              leftmeta = "layer(num)";
+              rightmeta = "layer(nav)";
+              rightalt = "noop";
             };
             symbolBottomRow = {
-              leftalt = "%";
+              leftcontrol = "%";
               rightalt = "@";
             };
           };
@@ -206,14 +233,14 @@
           ids = config.my.keyd.standardKeymapIds;
           settings = mkLayeredSettings {
             mainBottomRow = {
-              leftcontrol = "layer(num)";
-              leftmeta = "capslock";
-              leftalt = "esc";
-              rightalt = "layer(plain)";
-              rightcontrol = "layer(nav)";
+              leftcontrol = "toggle(raw)";
+              leftmeta = "layer(symbol)";
+              leftalt = "layer(num)";
+              rightalt = "layer(nav)";
+              rightcontrol = "noop";
             };
             symbolBottomRow = {
-              leftmeta = "%";
+              leftcontrol = "%";
               rightcontrol = "@";
             };
           };

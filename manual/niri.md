@@ -1,6 +1,6 @@
 # Niri
 
-`Mod` = Super. `J K L ;` = left/down/up/right. On the internal keyboard hold `s` or `l` for Super; physical Left Meta is Esc. See [keyd](keyd.md) for physical keys.
+`Mod` = Super. `J K L ;` = left/down/up/right. On the internal keyboard hold `s` or `l` for Super; physical Caps Lock is Esc. See [keyd](keyd.md) for physical keys.
 
 ## On this page
 
@@ -115,4 +115,4 @@ Media/brightness keys and Orca work while locked. Logout opens a confirmation me
 
 ---
 
-[Configuration](../home/niri.kdl) · [Logout helper](../home/modules/linux/kitty-session.py) · Checked 2026-11-15 · [Index](shortcuts.md) · [Find by task](task-index.md)
+[Configuration](../home/niri.kdl) · [Logout helper](../home/modules/linux/kitty-session.py) · Checked 2026-12-08 · [Index](shortcuts.md) · [Find by task](task-index.md)

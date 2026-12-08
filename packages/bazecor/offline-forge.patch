@@ -1,0 +1,49 @@
+--- a/forge.config.ts
++++ b/forge.config.ts
+@@ -46,7 +46,7 @@
+
+ const config: ForgeConfig = {
+   packagerConfig,
+-  rebuildConfig: {},
++  rebuildConfig: { onlyModules: [] },
+   makers: [
+     new MakerSquirrel({
+       name: "bazecor",
+@@ -194,12 +194,10 @@
+        */
+       const packageJson = JSON.parse(fs.readFileSync(path.resolve(buildPath, "package.json")).toString());
+
+-      packageJson.dependencies = {
+-        serialport: "^12.0.0",
+-        usb: "^2.9.0",
+-        "uiohook-napi": "^1.5.4",
+-        "node-hid": "^3.1.1",
+-      };
++      const { dependencies } = JSON.parse(fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8"));
++      packageJson.dependencies = Object.fromEntries(
++        ["serialport", "usb", "uiohook-napi", "node-hid"].map(name => [name, dependencies[name]]),
++      );
+
+       if (platform === "darwin") {
+         // N-API prebuilt module used to check/request the Input Monitoring
+@@ -209,11 +207,15 @@
+       }
+
+       fs.writeFileSync(path.resolve(buildPath, "package.json"), JSON.stringify(packageJson));
+-      spawnSync("yarn", ["install", "--production"], {
+-        cwd: buildPath,
+-        stdio: "inherit",
+-        shell: true,
+-      });
++      const install = spawnSync(
++        "yarn",
++        ["install", "--production", "--offline", "--frozen-lockfile", "--ignore-scripts", "--non-interactive"],
++        { cwd: buildPath, stdio: "inherit", shell: false },
++      );
++      if (install.error) throw install.error;
++      if (install.status !== 0) {
++        throw new Error(`Packaged dependency installation failed (exit ${install.status}, signal ${install.signal})`);
++      }
+
+       const prebuilds = globSync(`${buildPath}/**/prebuilds/*`);
+       prebuilds.forEach(function (path) {

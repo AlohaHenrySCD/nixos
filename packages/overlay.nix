@@ -14,6 +14,9 @@ in
   squirreldisk = callPackage ./squirreldisk.nix { };
   waybar-niri-windows = callPackage ./waybar-niri-windows.nix { };
 }
+// lib.optionalAttrs (stdenv.hostPlatform.system == "aarch64-linux") {
+  bazecor = callPackage ./bazecor { };
+}
 //
   lib.optionalAttrs
     (builtins.elem stdenv.hostPlatform.system [

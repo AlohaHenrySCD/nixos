@@ -15,7 +15,7 @@
 | **SSH 私钥** | `~/.ssh/id_ed25519`、`id_ed25519_blog`、`id_ed25519_nixpkgs` | 沿用旧机的 Git SSH 身份时恢复（见 [ssh.nix](../home/modules/common/ssh.nix)） |
 | **sops 密钥** | `~/.config/sops/age/keys.txt` | NixOS 和 macOS 用它解密 [secrets.yaml](../secrets/secrets.yaml)。普通 Linux 以后添加需要解密的机密时再恢复 |
 | **Obsidian 笔记** | `~/Documents/obsidian` | 笔记本体不在仓库里，主题和插件会自动同步 |
-| **Flatpak 应用数据** | `~/.var/app/<app-id>/` | Vesktop、qBittorrent、PrismLauncher、网易云、VLC、Haruna、Halloy、Bazecor 等登录态与存档 |
+| **Flatpak 应用数据** | `~/.var/app/<app-id>/` | Vesktop、qBittorrent、PrismLauncher、网易云、VLC、Haruna、Halloy 等登录态与存档 |
 | **浏览器与微信** | `~/.config/chromium`、`~/.xwechat` | 书签、登录态与聊天记录 |
 | **Clash 订阅** | Linux: `~/.local/share/io.github.clash-verge-rev.clash-verge-rev/`<br>macOS: `~/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/` | 订阅链接与配置，分流规则会自动同步 |
 | **个人词库 / 本地源码** | `~/.local/share/fcitx5/rime/*.userdb`、`~/git/mitos` | 按需带走；`mitos` 用于本地编译 `ms` |
@@ -95,7 +95,7 @@ ln -sT ~/.config/zed ~/.var/app/dev.zed.Zed/config/zed
    ```fish
    ./bootstrap.sh
    ```
-   切换时 `flatpak-sync.service` 会自动从 Flathub 补装 [flatpak.nix](../home/modules/linux/flatpak.nix) 声明的 14 个应用，另开终端看进度：
+   切换时 `flatpak-sync.service` 会自动从 Flathub 补装 [flatpak.nix](../home/modules/linux/flatpak.nix) 声明的应用，另开终端看进度：
    ```fish
    journalctl --user -u flatpak-sync -f
    ```
