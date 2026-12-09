@@ -42,14 +42,47 @@
     TUNNEL_GRACE_PERIOD = "2s";
   };
 
-  home.file.".gemini/config/AGENTS.md".source = ./antigravity-agents.md;
+  home.file =
+    let
+      skills = import ./skill-sources.nix { inherit lib; };
+    in
+    {
+      ".gemini/config/AGENTS.md".source = ./antigravity-agents.md;
+    }
+    // lib.mapAttrs' (
+      name: source:
+      let
+        recursive = lib.pathIsDirectory source;
+        target = ".gemini/config/skills/${name}" + lib.optionalString (!recursive) "/SKILL.md";
+      in
+      lib.nameValuePair target { inherit source recursive; }
+    ) skills;
+
   # T3 为每个 Antigravity 实例指定独立的 --gemini-dir。
-  # 激活时将已有实例链接到共享规则，新实例在下次激活时纳入。
+  # 激活时为已有实例链接共享规则和技能；实例已有技能目录时保留其本地内容。
   home.activation.t3AntigravityAgents = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    shared_skills="$HOME/.gemini/config/skills"
     for instance in "$HOME"/.t3/userdata/providers/antigravity/*; do
       [[ -d "$instance" ]] || continue
       run ${pkgs.coreutils}/bin/mkdir -p "$instance/config"
       run ${pkgs.coreutils}/bin/ln -sfnT "$HOME/.gemini/config/AGENTS.md" "$instance/config/AGENTS.md"
+
+      instance_skills="$instance/config/skills"
+      if [[ -L "$instance_skills" || ! -e "$instance_skills" ]]; then
+        run ${pkgs.coreutils}/bin/ln -sfnT "$shared_skills" "$instance_skills"
+      elif [[ -d "$instance_skills" ]]; then
+        for s in "$shared_skills"/*/; do
+          [[ -d "$s" ]] || continue
+          target="$instance_skills/$(${pkgs.coreutils}/bin/basename "$s")"
+          if [[ -e "$target" && ! -L "$target" ]]; then
+            printf 'Warning: keeping existing Antigravity skill at %s\n' "$target" >&2
+            continue
+          fi
+          run ${pkgs.coreutils}/bin/ln -sfnT "''${s%/}" "$target"
+        done
+      else
+        printf 'Warning: expected an Antigravity skills directory at %s, skipping\n' "$instance_skills" >&2
+      fi
     done
   '';
 

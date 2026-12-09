@@ -1,5 +1,6 @@
 {
   inputs,
+  lib,
   pkgs,
   ...
 }:
@@ -9,6 +10,7 @@
     package = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.codex;
     mutableSettings = true;
     context = ../../codex-agents.md;
+    skills = import ../../skill-sources.nix { inherit lib; };
     settings = {
       approvals_reviewer = "auto_review";
       approval_policy = "on-request";
