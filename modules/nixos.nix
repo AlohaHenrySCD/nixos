@@ -116,7 +116,6 @@
       device.routes = true;
     };
   };
-  services.blueman.enable = true;
 
   # Bazecor checks 60-dygma.rules exactly; keep Bluetooth permissions separate.
   services.udev.packages = [

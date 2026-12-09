@@ -15,6 +15,8 @@
       bubblewrap # 为 Codex 提供 Linux 沙箱
       usbutils
       wl-clipboard
+      bzmenu # 基于启动器的蓝牙管理工具
+      overskride # 图形化蓝牙管理客户端
       deepseek-harness-uncensored # DeepSeek 桌面客户端
       pigma # 终端网易云音乐和本地音乐播放器
       squirreldisk # 图形化查看磁盘空间占用

@@ -329,7 +329,24 @@ in
           tooltip-format = "蓝牙 {status}";
           tooltip-format-connected = "{device_enumerate}";
           tooltip-format-enumerate-connected = "{device_alias}";
-          on-click = "${pkgs.blueman}/bin/blueman-manager";
+          # bzmenu 通过 PATH 调用 fuzzel；复用本地包装后的 fuzzel，并在重复点击时关闭已有实例。
+          on-click = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "waybar-bluetooth-menu";
+              runtimeInputs = [
+                pkgs.bzmenu
+                config.programs.fuzzel.package
+                pkgs.procps
+              ];
+              text = ''
+                if pkill -x bzmenu; then
+                  exit 0
+                fi
+                exec bzmenu --launcher fuzzel
+              '';
+            }
+          );
+          on-click-right = "${pkgs.overskride}/bin/overskride";
         };
 
         "custom/app-audio" = {

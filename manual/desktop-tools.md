@@ -8,7 +8,7 @@ Search words: launcher, notifications, tray, Wi-Fi, Bluetooth, volume, dictionar
 
 ## Launch applications — Fuzzel
 
-Open with **Mod+D**. Fuzzel 1.15.0 lists desktop applications; executable names from PATH are not listed by default. Helix, btop and Yazi are deliberately hidden from the application list; run `hx`, `btop` or `y` in Kitty. After installing their Flatpaks, use **Mod+D** and search for Bazecor or NetEase Cloud Music.
+Open with **Mod+D**. Fuzzel 1.15.0 lists desktop applications; executable names from PATH are not listed by default. Helix, btop and Yazi are deliberately hidden from the application list; run `hx`, `btop` or `y` in Kitty. Search for **Bazecor** to configure a Dygma keyboard. **NetEase Cloud Music** appears once its Flatpak is installed.
 
 | Shortcut | Use |
 | --- | --- |
@@ -56,7 +56,8 @@ Open with **Mod+D**. Fuzzel 1.15.0 lists desktop applications; executable names 
 | Clipboard: right-click | Choose **删除单条记录** to delete one entry, or **清空全部历史** → **确认清空** to clear cliphist |
 | Wi-Fi: click | Open nmtui in Kitty |
 | Wi-Fi: right-click | Open graphical connection editor |
-| Bluetooth: click | Open Bluetooth manager |
+| Bluetooth: click | Open Bluetooth menu (bzmenu) in Fuzzel; click again to close |
+| Bluetooth: right-click | Open graphical Bluetooth manager (Overskride) |
 | App volume: hover | See the target and all playback streams. Auto follows focus, then falls back to a running stream or the newest available stream |
 | App volume: click | Pin a playback stream or resume following focus |
 | App volume: wheel / right-click | Adjust the target in 2% steps / toggle its mute |
