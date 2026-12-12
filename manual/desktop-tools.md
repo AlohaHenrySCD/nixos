@@ -8,7 +8,7 @@ Search words: launcher, notifications, tray, Wi-Fi, Bluetooth, volume, dictionar
 
 ## Launch applications — Fuzzel
 
-Open with **Mod+D**. Fuzzel 1.15.0 lists desktop applications; executable names from PATH are not listed by default. Helix, btop and Yazi are deliberately hidden from the application list; run `hx`, `btop` or `y` in Kitty. Search for **Bazecor** to configure a Dygma keyboard. **NetEase Cloud Music** appears once its Flatpak is installed.
+Open with **Mod+D**. Fuzzel 1.15.0 lists desktop applications; executable names from PATH are not listed by default. Helix, btop and Yazi are deliberately hidden from the application list; run `hx`, `btop` or `y` in Kitty. Search for **Bazecor** to configure a Dygma keyboard. Search for **NetEase Cloud Music Gtk4** (网易云音乐) to launch the music player.
 
 | Shortcut | Use |
 | --- | --- |

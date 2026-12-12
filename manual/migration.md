@@ -15,7 +15,7 @@
 | **SSH 私钥** | `~/.ssh/id_ed25519`、`id_ed25519_blog`、`id_ed25519_nixpkgs` | 沿用旧机的 Git SSH 身份时恢复（见 [ssh.nix](../home/modules/common/ssh.nix)） |
 | **sops 密钥** | `~/.config/sops/age/keys.txt` | NixOS 和 macOS 用它解密 [secrets.yaml](../secrets/secrets.yaml)。普通 Linux 以后添加需要解密的机密时再恢复 |
 | **Obsidian 笔记** | `~/Documents/obsidian` | 笔记本体不在仓库里，主题和插件会自动同步 |
-| **Flatpak 应用数据** | `~/.var/app/<app-id>/` | Vesktop、qBittorrent、PrismLauncher、网易云、VLC、Haruna、Halloy 等登录态与存档 |
+| **Linux 桌面应用数据** | `~/.config/`、`~/.local/share/` 下对应的应用目录 | 按需恢复 Vesktop 登录态、qBittorrent 任务和 PrismLauncher 实例等 |
 | **浏览器与微信** | `~/.config/chromium`、`~/.xwechat` | 书签、登录态与聊天记录 |
 | **Clash 订阅** | Linux: `~/.local/share/io.github.clash-verge-rev.clash-verge-rev/`<br>macOS: `~/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/` | 订阅链接与配置，分流规则会自动同步 |
 | **个人词库 / 本地源码** | `~/.local/share/fcitx5/rime/*.userdb`、`~/git/mitos` | 按需带走；`mitos` 用于本地编译 `ms` |
@@ -67,14 +67,6 @@ curl -f https://zed.dev/install.sh | sh
 
 从 Fish 运行 `~/.local/bin/zed .`，Zed 会继承开发环境的 `PATH`，可找到 `nil`、`rust-analyzer`、`ty`、`taplo` 等语言服务器。从 GNOME/KDE 菜单启动时，Zed 通过登录 shell 获取环境。[Linux 安装说明](https://zed.dev/docs/linux) · [Zed 环境变量](https://zed.dev/docs/environment)
 
-也可使用 Flathub 的 `dev.zed.Zed`。它默认允许调用宿主工具，沙箱模式仍可能影响语言服务器。首次启动前，用以下命令接入同一份配置。如果 `~/.var/app/dev.zed.Zed/config/zed` 已是目录，先合并需要保留的设置并移走原目录，再运行 `ln -sT`。[Flatpak 包说明](https://github.com/flathub/dev.zed.Zed#usage)
-
-```bash
-flatpak install flathub dev.zed.Zed
-mkdir -p ~/.var/app/dev.zed.Zed/config
-ln -sT ~/.config/zed ~/.var/app/dev.zed.Zed/config/zed
-```
-
 ### 新 NixOS 机器（如 `x86_64`）
 
 1. 生成硬件配置并让 Git 看见新文件：
@@ -87,17 +79,9 @@ ln -sT ~/.config/zed ~/.var/app/dev.zed.Zed/config/zed
    - 显示器：进桌面后跑 `niri msg outputs`，可参考 [Asahi 的输出配置](../hosts/asahi/niri-outputs.kdl)，按需建 `hosts/<host>/niri-outputs.kdl`
    - 键盘映射：如需在内置/外接键盘启用 `keyd` 分层，用 `sudo keyd monitor` 查设备 ID，填进 `my.keyd.internalKeyboardIds`（见 [modules/keyd.nix](../modules/keyd.nix)）
    - 非 Btrfs 机器不要开 `services.btrfs.autoScrub`
-3. 如有旧的 Flatpak 应用数据，**先复制到 `~/.var/app/<app-id>/`**（不覆盖已有文件）：
-   ```fish
-   cp -a --update=none <备份目录>/.var/app/* ~/.var/app/
-   ```
-4. 切换完整系统：
+3. 切换完整系统：
    ```fish
    ./bootstrap.sh
-   ```
-   切换时 `flatpak-sync.service` 会自动从 Flathub 补装 [flatpak.nix](../home/modules/linux/flatpak.nix) 声明的应用，另开终端看进度：
-   ```fish
-   journalctl --user -u flatpak-sync -f
    ```
 
 ### 重装 Asahi（Apple Silicon Linux）
@@ -131,7 +115,7 @@ ln -sT ~/.config/zed ~/.var/app/dev.zed.Zed/config/zed
 - **服务或快捷键没生效**：NixOS 首次切换完重新登录一次 Niri，让 `cliphist`、`waybar`、`fcitx5` 和新主机名全部生效。
 - **一条命令查核心服务状态（NixOS）**：
   ```fish
-  systemctl --user status flatpak-sync cliphist cliphist-images waybar --no-pager
+  systemctl --user status cliphist cliphist-images waybar --no-pager
   ```
 - **后续日常更新**：在仓库根目录运行 `./bootstrap.sh`。仓库放在默认位置时也可用 `bd`；清理旧代用 `nix-clean`。
 

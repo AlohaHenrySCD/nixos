@@ -19,9 +19,9 @@ All keys in this section are **physical** keys.
 | `3`, `4`, `5` | `Ctrl+C`, `Ctrl+V`, `Ctrl+X` |
 | `6`, `7` | Brightness down / up |
 | `8`, `9`, `0` | Mute / volume down / volume up |
-| Esc, Caps Lock | `Esc` |
+| Esc, Left Shift | `Esc` |
 | Backspace | Toggle the `plain` layer for literal digits, letters and punctuation. Press again to return. |
-| Left Shift | `Backspace` |
+| Caps Lock | `Backspace` |
 | Right Shift | `Delete` |
 | Left Ctrl | Toggle the `raw` layer. Press again to return. |
 | Left Alt (Mac) / Left Super (PC) | Hold the `symbol` layer |
@@ -49,12 +49,15 @@ Hold Right Meta (Mac) / Right Alt (PC).
 
 | Physical keys | Outputs in the same order |
 | --- | --- |
+| `1`, `2` | `Ctrl+Shift+C`, `Ctrl+Shift+V` (terminal copy/paste) |
+| `3`, `4`, `5` | `Ctrl+C`, `Ctrl+V`, `Ctrl+X` |
 | `j k l ;` | Left, Down, Up, Right arrows |
 | `m , . /` | Home, Page Down, Page Up, End |
+| `x c` | Page Up, Page Down |
 | `w e` | `Ctrl+Shift+U`, `Ctrl+Shift+D` (Kitty half-page scroll) |
-| `s d` | `Ctrl+U`, `Ctrl+D` (application-dependent) |
+| `a s d f b` | `Ctrl+A`, `Ctrl+U`, `Ctrl+D`, `Ctrl+F`, `Ctrl+B` (application-dependent) |
 
-`1…0`, `-`, `=` and `q r t y u i o p a f g h z x c v b n` are disabled. Grave keeps its main-layer behavior.
+`6…0`, `-`, `=` and `q r t y u i o p g h z v n` are disabled. Grave keeps its main-layer behavior.
 
 ## Number and function-key layer
 
@@ -84,7 +87,7 @@ Hold Left Alt (Mac) / Left Super (PC), or hold `g` or `h` for 150 ms. To type `&
 | `n m , . /` | Backslash, `*`, `,`, `.`, `/` |
 | Left Ctrl, Right Alt (Mac) / Right Ctrl (PC) | `%`, `@` |
 
-`1…0`, `-` and `=` are disabled (`noop`) on the symbol, number and navigation layers. Grave keeps its main-layer behavior on all three.
+`1…0`, `-` and `=` are disabled (`noop`) on the symbol and number layers; the navigation layer keeps `1…5` for copy/paste and disables `6…0`, `-` and `=`. Grave keeps its main-layer behavior on all three.
 
 ## Useful sequences
 
@@ -99,8 +102,8 @@ Hold Left Alt (Mac) / Left Super (PC), or hold `g` or `h` for 150 ms. To type `&
 | Hold `s` + `t` | Open Kitty with Super+T |
 | Hold Left Alt (Mac) / Left Super (PC) or `g` / `h`, then press `c` / `v` | Type `[` / `]` |
 | Tap physical `` ` `` → type pinyin | Toggle Fcitx5 and compose text. Hold Grave for Caps Lock. |
-| Physical Left Shift / physical Right Shift | Delete the previous / next character (`Backspace` / `Delete`) |
-| Physical Caps Lock | Send `Esc` |
+| Physical Caps Lock / physical Right Shift | Delete the previous / next character (`Backspace` / `Delete`) |
+| Physical Left Shift | Send `Esc` |
 
 Unlisted keys keep their inherited behavior. Press Backspace again to leave `plain`, or Left Ctrl again to leave `raw`. The default device group maps only the mouse back/forward buttons to held Ctrl/Super.
 

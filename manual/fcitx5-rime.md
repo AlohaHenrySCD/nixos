@@ -1,6 +1,6 @@
 # Fcitx5 / Rime
 
-Linux · Rime Ice · Keys below are logical keys after [keyd](keyd.md). Tapping physical `` ` `` toggles Fcitx5 (holding it sends Caps Lock). Physical Left Shift sends Backspace and physical Right Shift sends Delete.
+Linux · Rime Ice · Keys below are logical keys after [keyd](keyd.md). Tapping physical `` ` `` toggles Fcitx5 (holding it sends Caps Lock). Physical Caps Lock sends Backspace and physical Right Shift sends Delete.
 
 ## On this page
 
@@ -79,4 +79,4 @@ Switching away from Rime commits raw input. Kitty reserves Ctrl+Shift+U for scro
 
 ---
 
-[Fcitx keys](../home/fcitx5.conf) · [Rime overrides](../home/rime-default.custom.yaml) · [Raw text on symbols](../home/rime-raw-on-symbol.lua) · [Linux integration](../home/modules/linux/fcitx5.nix) · symbol override requires rebuild and Rime redeploy · Checked 2026-12-08 · [Index](shortcuts.md) · [Find by task](task-index.md)
+[Fcitx keys](../home/fcitx5.conf) · [Rime overrides](../home/rime-default.custom.yaml) · [Raw text on symbols](../home/rime-raw-on-symbol.lua) · [Linux integration](../home/modules/linux/fcitx5.nix) · symbol override requires rebuild and Rime redeploy · Checked 2026-12-09 · [Index](shortcuts.md) · [Find by task](task-index.md)

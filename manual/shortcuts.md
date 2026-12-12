@@ -50,7 +50,7 @@ Each guide has a section directory at the top. [The task index](task-index.md) l
 
 - `Ctrl+C`: hold Ctrl and press C. `Space → f`: press Space, release, then f.
 - A capital single letter includes Shift; `→` marks a sequence. Grouped keys and actions correspond in order: `Home`; `End` = start / end. Semicolons separate groups containing alternative keys. `1…9` means any digit in that range.
-- Except in the keyd guide, keys are those received by the application **after remapping**. On the internal keyboard, hold `s` or `l` for Super; physical Caps Lock sends Esc.
+- Except in the keyd guide, keys are those received by the application **after remapping**. On the internal keyboard, hold `s` or `l` for Super; physical Left Shift sends Esc.
 - Desktop and terminal shortcuts may intercept a key before the foreground app receives it. Modes and conflicts are noted where they matter.
 
 ## Common tasks across tools
