@@ -36,7 +36,6 @@ class Stream:
     name: str
     media: str
     aliases: set
-    flatpak_id: str
     pid: int
     running: bool
 
@@ -62,8 +61,7 @@ def playback(graph):
         # pipewire-pulse can host multiple apps. Only its node has the app identity.
         identity = {} if owner.get("application.process.binary") == "pipewire-pulse" else owner.copy()
         identity.update(props)
-        flatpak_id = identity.get("pipewire.access.portal.app_id") or ""
-        names = [identity.get("application.name"), flatpak_id, identity.get("application.id"),
+        names = [identity.get("application.name"), identity.get("application.id"),
                  identity.get("application.process.binary")]
         aliases = {normalize(name) for name in names if name}
         if not aliases or aliases.intersection({"pipewire", "pipewirepulse", "wireplumber"}):
@@ -71,7 +69,7 @@ def playback(graph):
         pid = str(identity.get("application.process.id", ""))
         streams.append(Stream(
             obj["id"], [cookie, props["object.serial"]], next(name for name in names if name),
-            props.get("media.name", ""), aliases, flatpak_id,
+            props.get("media.name", ""), aliases,
             int(pid) if pid.isdecimal() else 0, info["state"] == "running",
         ))
     return streams
@@ -87,7 +85,7 @@ def ancestry(pid):
                 break
             comm, fields = (proc / "stat").read_text().rsplit(") ", 1)
             name = comm.split(" (", 1)[1]
-            if name in {"systemd", "niri", "init", "bwrap", "flatpak", "fish", "bash", "sh", "zsh"}:
+            if name in {"systemd", "niri", "init", "fish", "bash", "sh", "zsh"}:
                 break
             chain[pid] = name
             pid = int(fields.split()[1])
@@ -100,11 +98,6 @@ def match(stream, window):
     pid = window.get("pid") or 0
     window_id = window.get("app_id") or ""
     app = normalize(window_id)
-    if stream.flatpak_id:
-        # application.process.id can be local to the sandbox's PID namespace.
-        if window_id.casefold() == stream.flatpak_id.casefold():
-            return 5
-        return int(bool(app and app == normalize(stream.flatpak_id)))
     if pid and pid == stream.pid:
         return 4
     audio, gui = ancestry(stream.pid), ancestry(pid)

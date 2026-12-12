@@ -12,7 +12,7 @@
     ./modules/linux/packages.nix
     ./modules/linux/goldendict.nix
     ./modules/linux/clipboard.nix
-    ./modules/linux/flatpak.nix
+    ./modules/linux/chromium.nix
     ./modules/linux/quit-focused-app.nix
     ./modules/linux/kitty-session.nix
 

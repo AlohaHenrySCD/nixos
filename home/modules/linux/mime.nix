@@ -24,7 +24,7 @@ in
       ])
 
       # ── 网页与常见协议 ──
-      (bind "org.chromium.Chromium.desktop" [
+      (bind "chromium-browser.desktop" [
         "text/html"
         "application/xhtml+xml"
         "application/x-mimearchive"
@@ -156,7 +156,7 @@ in
       ])
 
       # ── 办公文档 ──
-      (bind "org.libreoffice.LibreOffice.writer.desktop" [
+      (bind "writer.desktop" [
         "application/msword"
         "application/vnd.ms-word"
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -170,7 +170,7 @@ in
         "text/rtf"
         "application/vnd.apple.pages"
       ])
-      (bind "org.libreoffice.LibreOffice.calc.desktop" [
+      (bind "calc.desktop" [
         "application/vnd.ms-excel"
         "application/msexcel"
         "application/x-msexcel"
@@ -188,7 +188,7 @@ in
         "text/tab-separated-values"
         "application/vnd.apple.numbers"
       ])
-      (bind "org.libreoffice.LibreOffice.impress.desktop" [
+      (bind "impress.desktop" [
         "application/vnd.ms-powerpoint"
         "application/mspowerpoint"
         "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -203,17 +203,17 @@ in
         "application/vnd.oasis.opendocument.presentation-flat-xml"
         "application/vnd.apple.keynote"
       ])
-      (bind "org.libreoffice.LibreOffice.draw.desktop" [
+      (bind "draw.desktop" [
         "application/vnd.oasis.opendocument.graphics"
         "application/vnd.oasis.opendocument.graphics-template"
         "application/vnd.oasis.opendocument.graphics-flat-xml"
         "application/vnd.visio"
         "application/vnd.ms-visio.drawing.main+xml"
       ])
-      (bind "org.libreoffice.LibreOffice.base.desktop" [
+      (bind "base.desktop" [
         "application/vnd.oasis.opendocument.base"
       ])
-      (bind "org.libreoffice.LibreOffice.math.desktop" [
+      (bind "math.desktop" [
         "application/vnd.oasis.opendocument.formula"
         "application/vnd.oasis.opendocument.formula-template"
         "application/mathml+xml"
@@ -369,7 +369,7 @@ in
       (bind "chatgpt.desktop" [
         "x-scheme-handler/codex"
       ])
-      (bind "dev.vencord.Vesktop.desktop" [
+      (bind "vesktop.desktop" [
         "x-scheme-handler/discord"
       ])
       (bind "deepseek-harness-uncensored.desktop" [

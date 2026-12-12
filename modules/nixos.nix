@@ -7,7 +7,6 @@
 {
   imports = [
     ./common/nix.nix
-    ./flatpak.nix
     ./keyd.nix
     ./nirinit.nix
   ];

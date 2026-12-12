@@ -75,7 +75,7 @@ in
       VISUAL = lib.mkForce "hx";
       SUDO_EDITOR = lib.mkForce "hx";
     };
-    # This profile does not install the qBittorrent Flatpak.
+    # This profile does not install qBittorrent.
     activation.qbittorrentConfig = lib.mkForce (lib.hm.dag.entryAfter [ "writeBoundary" ] "");
     packages =
       lib.remove pkgs.corefonts theme.fonts.packages

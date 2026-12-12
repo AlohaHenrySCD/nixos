@@ -1,6 +1,7 @@
 {
   inputs,
   lib,
+  osConfig,
   pkgs,
   ...
 }:
@@ -36,6 +37,33 @@
       gtk4
 
       # 音频与桌面应用
+      halloy
+      haruna
+      netease-cloud-music-gtk
+      papers
+      prismlauncher
+      qbittorrent
+      vlc
+      vesktop
+      obsidian
+      wechat
+      # Asahi 上 Kazumi 用 Wayland 和 Zink 播放视频；桌面入口也调用 bin/kazumi。
+      (
+        if osConfig.hardware.asahi.enable or false then
+          symlinkJoin {
+            name = "kazumi-asahi";
+            paths = [ kazumi ];
+            nativeBuildInputs = [ makeWrapper ];
+            postBuild = ''
+              wrapProgram "$out/bin/kazumi" \
+                --set GDK_BACKEND wayland \
+                --set MESA_LOADER_DRIVER_OVERRIDE zink
+            '';
+          }
+        else
+          kazumi
+      )
+
       wiremix # 终端 PipeWire 混音器
       pavucontrol # 图形化调节应用音量和输出设备
       zathura # 键盘操作的 PDF 阅读器

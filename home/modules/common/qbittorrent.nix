@@ -11,7 +11,7 @@ let
     if isDarwin then
       "${config.xdg.configHome}/qBittorrent/qBittorrent.ini"
     else
-      "${config.home.homeDirectory}/.var/app/org.qbittorrent.qBittorrent/config/qBittorrent/qBittorrent.conf";
+      "${config.xdg.configHome}/qBittorrent/qBittorrent.conf";
   pgrep = if isDarwin then "/usr/bin/pgrep" else "${pkgs.procps}/bin/pgrep";
   trackers = lib.filter (line: line != "") (
     lib.splitString "\n" (builtins.readFile ./qbittorrent-trackers.txt)

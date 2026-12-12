@@ -5,7 +5,9 @@
   ...
 }:
 {
-  # Flatpak 通过 flatpak.nix 共用此配置。LibreOffice 会重写整个文件，激活时只合并需关闭的检查项。
+  home.packages = [ pkgs.libreoffice-qt6 ];
+
+  # LibreOffice 会重写整个文件，激活时只合并需关闭的检查项。
   home.activation.libreofficeConfig =
     let
       python = pkgs.python3.withPackages (ps: [ ps.lxml ]);

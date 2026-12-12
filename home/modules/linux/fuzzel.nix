@@ -1,26 +1,14 @@
 {
-  config,
   lib,
-  pkgs,
   theme,
   ...
 }:
 let
   rgba = color: lib.removePrefix "#" color + "ff";
-  dataDirs = "${config.xdg.dataHome}/flatpak/exports/share:/var/lib/flatpak/exports/share";
 in
 {
   programs.fuzzel = {
     enable = true;
-    package = pkgs.symlinkJoin {
-      name = "fuzzel-flatpak";
-      paths = [ pkgs.fuzzel ];
-      nativeBuildInputs = [ pkgs.makeWrapper ];
-      postBuild = ''
-        wrapProgram "$out/bin/fuzzel" \
-          --prefix XDG_DATA_DIRS : ${lib.escapeShellArg dataDirs}
-      '';
-    };
     settings = {
       main.font = "${theme.fonts.gtk.name}:size=12";
       colors = lib.mapAttrs (_: rgba) {

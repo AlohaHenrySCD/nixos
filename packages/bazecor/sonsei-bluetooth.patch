@@ -16,22 +16,41 @@
 +  device.vendorId === DYGMA_VENDOR_ID && DYGMA_HID_PRODUCT_IDS.includes(device.productId);
 --- a/src/api/hid/hid.ts
 +++ b/src/api/hid/hid.ts
-@@ -2,12 +2,9 @@
+@@ -2,12 +2,11 @@
  import { DygmaDeviceType } from "@Renderer/types/dygmaDefs";
  import { ExtHIDInterface } from "../comms/types";
  import Hardware from "../hardware";
 -
 -const DygmavendorID = 13807;
 -const DygmaproductID = [18, 33];
-+import { DYGMA_HID_FILTERS, DYGMA_HID_PRODUCT_IDS, isDygmaHIDDevice } from "./constants";
++import { DYGMA_HID_FILTERS, isDygmaHIDDevice } from "./constants";
 +
  const HIDReportID = 5;
 -const DygmaUsage = 1;
 -const DygmaUsagePage = 65280;
++const HID_REPORT_SIZE = 200;
++const NULL_CHAR_REGEX = new RegExp("\u0000", "g");
 
  type ReceiverHandler = (dataReceived: string) => void;
  type ErrorHandler = (err: Error) => void;
-@@ -40,9 +37,7 @@
+@@ -22,7 +21,7 @@
+ class HID {
+   connectedDevice: HIDDevice;
+   private devices: Array<HIDDevice>;
+-  private dataReceived: string;
++  private static deviceQueues = new WeakMap<HIDDevice, Promise<void>>();
+   private static encoder: TextEncoder;
+   private static decoder: TextDecoder;
+   serialNumber: string;
+@@ -30,7 +29,6 @@
+   constructor() {
+     this.connectedDevice = null;
+     this.devices = [];
+-    this.dataReceived = "";
+     this.serialNumber = "";
+     if (!HID.encoder || !HID.decoder) {
+       HID.encoder = new TextEncoder();
+@@ -40,9 +38,7 @@
 
    static getDevices = async (): Promise<HIDDevice[]> => {
      const grantedDevices = await navigator.hid.getDevices();
@@ -42,7 +61,7 @@
      const foundDevices: ExtHIDInterface[] = [];
 
      filteredDevices.forEach(device => {
-@@ -83,6 +78,14 @@
+@@ -83,6 +79,14 @@
        throw new HIDError("Device already connected");
      }
 
@@ -57,7 +76,7 @@
      const timeoutPromise = new Promise((_, reject) => {
        setTimeout(() => {
          reject(new Error("Timeout exceeded while waiting for device."));
-@@ -91,20 +94,7 @@
+@@ -91,20 +95,7 @@
 
      const connectPromise = Promise.race([
        navigator.hid.requestDevice({
@@ -79,15 +98,182 @@
        }),
        timeoutPromise,
      ]);
-@@ -240,7 +230,7 @@
-         // we cannot differentiate if the user has several defys
-         const { data, device, reportId } = event;
+@@ -202,90 +193,103 @@
 
+   isOpen = () => this.isConnected() && this.connectedDevice.opened;
+
+-  static purgeUselessCharsEnd = (str: string) => {
+-    // we remove null char and whitespaces from the end of the data received
+-    const nullCharacterRegex = new RegExp("\u0000", "g");
+-    const strWithoutNull = str.replace(nullCharacterRegex, "").trimEnd();
+-    const dataArray = strWithoutNull.split(" ");
+-    const lastItem = dataArray[dataArray.length - 1];
+-    const lastItemChar = lastItem.charCodeAt(0);
+-    if (lastItemChar === 0 || Number.isNaN(lastItemChar)) {
+-      dataArray.pop();
+-    }
+-    const rejoined = dataArray.join(" ");
+-    return rejoined;
++  static purgeUselessCharsEnd = (str: string) => str.replace(NULL_CHAR_REGEX, "").trimEnd();
++
++  static splitChunks = (encodedData: Uint8Array, maxData = HID_REPORT_SIZE): Uint8Array[] => {
++    if (!Number.isInteger(maxData) || maxData <= 0) throw new RangeError("Invalid HID report size");
++    const chunks: Uint8Array[] = [];
++    for (let offset = 0; offset < encodedData.length; ) {
++      let end = Math.min(offset + maxData, encodedData.length);
++      if (end < encodedData.length && encodedData[end] !== 0x20 && encodedData[end] !== 0x0a) {
++        // Keep Focus arguments intact across NUL-padded reports where possible.
++        for (let i = end - 1; i >= offset; i -= 1) {
++          if (encodedData[i] === 0x20) {
++            end = i + 1;
++            break;
++          }
++        }
++      }
++      chunks.push(encodedData.subarray(offset, end));
++      offset = end;
++    }
++    return chunks;
+   };
+
+   sendData = async (dataToSend: string, receiverHandler: ReceiverHandler, errorHandler: ErrorHandler) => {
+-    const maxData = 200;
+-    this.dataReceived = "";
+-    const encodedData = HID.encoder.encode(dataToSend);
+-    const chunks = Math.ceil(encodedData.length / maxData);
+-    let startIndex;
+-    let endIndex;
+-    if (!this.isOpen()) {
+-      throw new HIDError("No open device");
+-    }
+-    // we declare the handler here so we can use it when we resolve the promise
++    if (!this.isOpen()) throw new HIDError("No open device");
++    const targetDevice = this.connectedDevice;
++    // Discovery and the active connection can wrap the same WebHID device.
++    const previous = HID.deviceQueues.get(targetDevice) ?? Promise.resolve();
++    const run = previous.then(() => this.sendDataImmediate(targetDevice, dataToSend, receiverHandler, errorHandler));
++    HID.deviceQueues.set(
++      targetDevice,
++      run.then(
++        (): void => undefined,
++        (): void => undefined,
++      ),
++    );
++    return run;
++  };
++
++  private sendDataImmediate = async (
++    targetDevice: HIDDevice,
++    dataToSend: string,
++    receiverHandler: ReceiverHandler,
++    errorHandler: ErrorHandler,
++  ) => {
++    if (!targetDevice || !targetDevice.opened) throw new HIDError("No open device");
++
++    let dataReceived = "";
++    let settled = false;
+     let receiveDataHandler: (event: HIDInputReportEvent) => void;
+     let timeout: ReturnType<typeof setTimeout>;
+-    const allDataReceived = new Promise((resolve, reject) => {
++    const finish = () => {
++      if (settled) return;
++      settled = true;
++      clearTimeout(timeout);
++      targetDevice.removeEventListener("inputreport", receiveDataHandler);
++    };
++    const response = new Promise<string>((resolve, reject) => {
++      receiveDataHandler = (event: HIDInputReportEvent) => {
++        if (settled) return;
++        const { data, device, reportId } = event;
++        if (device !== targetDevice || !isDygmaHIDDevice(device) || reportId !== HIDReportID) return;
++
++        dataReceived += HID.decoder.decode(data).replace(NULL_CHAR_REGEX, "");
++        const endMarkerIndex = dataReceived.indexOf("\r\n.\r\n");
++        if (endMarkerIndex !== -1) {
++          finish();
++          resolve(HID.purgeUselessCharsEnd(dataReceived.slice(0, endMarkerIndex)));
++        }
++      };
+       timeout = setTimeout(() => {
+-        if (this.connectedDevice) {
+-          this.connectedDevice.removeEventListener("inputreport", receiveDataHandler);
+-        }
++        finish();
+         reject(new HIDError("HID send data took too much time"));
+       }, 8000);
+-      receiveDataHandler = (event: HIDInputReportEvent) => {
+-        // we cannot differentiate if the user has several defys
+-        const { data, device, reportId } = event;
+-
 -        if (!DygmaproductID.includes(device.productId) && reportId !== HIDReportID) return;
-+        if (!DYGMA_HID_PRODUCT_IDS.includes(device.productId) && reportId !== HIDReportID) return;
+-
+-        const decodedData = HID.decoder.decode(data);
+-        if (decodedData.includes("\r\n.\r\n")) {
+-          const lastChunk = decodedData.replace("\r\n.\r\n", "");
+-          this.dataReceived += lastChunk;
+-          this.dataReceived = HID.purgeUselessCharsEnd(this.dataReceived);
+-          clearTimeout(timeout);
+-          resolve(this.dataReceived);
+-        } else {
+-          this.dataReceived += decodedData;
+-        }
+-      };
+-      this.connectedDevice.addEventListener("inputreport", receiveDataHandler);
++      targetDevice.addEventListener("inputreport", receiveDataHandler);
+     });
+-    const buffer = new ArrayBuffer(maxData);
+-    let bufferView;
+-    try {
+-      for (let i = 0; i < chunks; i += 1) {
+-        startIndex = maxData * i;
+-        endIndex = maxData * i + maxData;
+-        bufferView = new Uint8Array(buffer);
+-        bufferView.fill(0);
+-        bufferView.set(encodedData.slice(startIndex, endIndex), 0);
++
++    const sendChunks = async () => {
++      const chunks = HID.splitChunks(HID.encoder.encode(dataToSend));
++      for (const [i, chunk] of chunks.entries()) {
++        // BlueZ can drop the HID connection if consecutive reports flood its write queue.
+         // eslint-disable-next-line no-await-in-loop
+-        await this.sendChunkData(bufferView);
+-      }
++        if (i > 0) await new Promise<void>(resolve => setTimeout(resolve, 24));
++        if (settled) return;
++        const report = new Uint8Array(HID_REPORT_SIZE);
++        report.set(chunk);
++        // eslint-disable-next-line no-await-in-loop
++        await targetDevice.sendReport(HIDReportID, report);
++      }
++    };
++
++    try {
++      const [reply] = await Promise.all([response, sendChunks()]);
++      receiverHandler(reply);
+     } catch (err) {
+-      // e.g. NotAllowedError when the OS refuses the write (the keyboard is busy over serial). Report it
+-      // through errorHandler like any other failure instead of leaving an unhandled rejection
+-      clearTimeout(timeout);
+-      this.connectedDevice.removeEventListener("inputreport", receiveDataHandler);
+-      allDataReceived.catch(() => {});
++      finish();
+       errorHandler(err);
+-      return undefined;
+-    }
+-    return allDataReceived
+-      .then((totalDataReceived: string) => {
+-        this.connectedDevice.removeEventListener("inputreport", receiveDataHandler);
+-        receiverHandler(totalDataReceived);
+-      })
+-      .catch(err => errorHandler(err));
+-  };
+-
+-  private sendChunkData = async (data: Uint8Array) => {
+-    await this.connectedDevice.sendReport(HIDReportID, data);
++    }
+   };
+ }
 
-         const decodedData = HID.decoder.decode(data);
-         if (decodedData.includes("\r\n.\r\n")) {
 --- a/src/main/setup/configureHID.ts
 +++ b/src/main/setup/configureHID.ts
 @@ -1,6 +1,7 @@

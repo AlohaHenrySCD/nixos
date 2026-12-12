@@ -44,7 +44,7 @@ stdenv.mkDerivation (finalAttrs: {
   patches = [
     # 设备权限由 modules/nixos.nix 中的两条 udev 规则管理。
     ./system-udev.patch
-    # 上游 HID 筛选器收录 Sonsei BLE 并支持复用已授权设备后可移除。
+    # 上游支持 Sonsei BLE、复用已授权设备，并按设备串行收发、按参数边界分包及正确识别回包后可移除。
     ./sonsei-bluetooth.patch
     # Forge 的二次安装复用锁定的依赖，原生模块留给下面的离线编译。
     ./offline-forge.patch
