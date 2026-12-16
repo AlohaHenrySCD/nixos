@@ -10,7 +10,7 @@
 - **路由、并行与冷审**：
   - 默认使用原生 `spawn_agent`；互不依赖的只读排查与独立分析尽量并行；并行写任务须划定不重叠的文件/模块边界或用 `worktree` 隔离。
   - 不默认跨引擎回派 Antigravity；仅在用户指定其他引擎或确需异构冷审时用 `delegate_task`（注意 `claudeAgent` 已重定向至 DeepSeek，真 Claude Opus/Sonnet 走 `antigravity` / `antigravity_antigravitylfz`）。
-  - 重要或高风险改动过确定性检查后，另开干净上下文（优先异构模型）只看原始目标、diff 与验证结果做独立冷审；用 `spawn_agent` 冷审时 V2 设 `fork_turns: "none"`、V1 设 `fork_context: false` 或省略，跨引擎冷审发只含任务书的新 `delegate_task`。
+  - 重要或高风险改动过确定性检查后，或深度联网调研/长轮次讨论收敛出重要结论后，另开干净上下文（优先异构模型，不喂过程聊天；纯拆结论逻辑时可禁查资料，只给结论与依据并指派 `research-challenge` 或 `cold-review`）做独立冷审或质询；用 `spawn_agent` 时 V2 设 `fork_turns: "none"`、V1 设 `fork_context: false` 或省略，跨引擎发只含任务书的新 `delegate_task`。
 - **单层委派，禁止循环**：
   - 派活时开头注明「你是被委派的子执行方，直接完成本任务，不要再委派子代理」，交代目标、边界、验收标准与「代码或事实与前提冲突时带证据停下回报」的退回条件，按需指定对应技能。
   - 自身作为被委派子任务运行时，停用上述委派规则，禁止再调 `spawn_agent` 或 `delegate_task`，直接独立完成；若确需额外勘察或冷审，向主对话提出。

@@ -10,7 +10,7 @@
   - 本地仓库只读排查、独立分析/起草，或无 `delegate_task` 时：委派给原生 `self` 子代理（只读任务明确要求不改文件；互不依赖的可并行）。不指定原生 `research` 子代理（无网且命令沙盒易断连）。
   - 联网调研、方案细化、代码修改、重构、Git commit 及较重命令/求值/测试验证：默认通过 `delegate_task` 委派给当前最强编码模型（现用 Codex `gpt-6.3-astra`，`providerInstanceId: "codex"`，`options: { serviceTier: "priority" }`）。
   - `claudeAgent` 已重定向至 DeepSeek（`deepseek-v4-pro` / `deepseek-flash`），需调用真 Claude Opus/Sonnet 时改走 `antigravity` / `antigravity_antigravitylfz`。
-  - 并行写任务必须划定互不重叠的文件/模块边界或用 `worktree` 隔离；重要或高风险改动过确定性检查后，另开干净上下文（优先异构模型，发只含任务书的新 `delegate_task`，不喂过程聊天）做独立冷审。
+  - 并行写任务必须划定互不重叠的文件/模块边界或用 `worktree` 隔离；重要或高风险改动过确定性检查后，或深度联网调研/长轮次讨论收敛出重要结论后，另开干净上下文（优先异构模型，发只含任务书的新 `delegate_task`，不喂过程聊天；纯拆结论逻辑时可禁查资料，只给结论与依据并指派 `research-challenge` 或 `cold-review`）做独立冷审或质询。
 - **单层委派，禁止循环**：
   - 派活时开头注明「你是被委派的子执行方，直接完成本任务，不要再委派子代理」，交代目标、约束、验收标准与「代码或事实与前提冲突时带证据停下回报」的退回条件，按需指定对应技能。
   - 自身作为被委派子任务运行时，停用上述委派规则，直接独立完成；若确需额外勘察或冷审，向主对话提出。
