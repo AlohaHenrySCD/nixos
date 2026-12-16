@@ -40,8 +40,10 @@
 # 验证与交付
 
 - 修改共享层或跨平台模块时，用 `nix eval --no-write-lock-file` 检查受影响的目标配置（避免隐式改动 `flake.lock`）；新增或调整功能时，除 Nix 求值外还应检查必要依赖、相关服务状态及实际运行数据，未验证项须明确说明。
-- 配置调整后不单独进行耗时构建验证；需要构建或应用改动时直接使用 `nixos-rebuild` / `darwin-rebuild`，不先额外运行一轮 `nix build`。关注二进制缓存和构建成本，不在未说明代价的情况下引入大型本地编译。
+- 修改会影响当前主机系统或用户环境（如 `modules/`、`hosts/<当前主机>/`、`home/`、`packages/`、`flake.nix`）且通过求值检查后，**默认主动执行 rebuild 使其生效**（NixOS 用 `sudo nixos-rebuild switch -L --flake /etc/nixos#<host>`，macOS 用 `sudo darwin-rebuild switch --impure --flake ~/my-nix#macbook`，独立 Home Manager 用 `home-manager switch`；不先额外跑一轮 `nix build`）：
+  - `sudo` 需要密码时，走当前宿主的凭据请求流程（如 T3 Code 的 `request_secret` + `sudo -S -p '' ... < "$file"`）；若处于无凭据通道的子任务中，则交回主对话执行或向用户说明待执行命令。
+  - 以下情况不自动 rebuild：仅改纯文档/指南（`README.md`、`manual/`、仓库 `AGENTS.md`）、仅改其他主机配置、用户要求暂不切换，或改动会引入内核重编/大型本地编译（须先说明构建代价）。
 - 完成任务修改并通过必要验证后，默认主动整理并提交本地 commit（除非用户明确要求暂不提交，或处于需主对话统一汇总的并行/分片子任务中）：
   - 只提交本次任务相关改动，不夹带无关的本地未提交修改（也不误提交临时文件、明文凭据或无关的 `flake.lock` 变动）；若包含多个独立主题，按逻辑拆分为清晰的 commit。
   - 提交信息采用 Conventional Commits 风格搭配简洁中文摘要（如 `feat(home): ...`、`fix(keyd): ...`、`chore(agents): ...`）；仅做本地提交，未经要求不 `git push` 或改写已有历史。
-- 完成修改后，说明验证结果（含未验证项）、已创建的 commit，以及是否需要 rebuild、重启服务或重新登录。
+- 完成修改后，说明验证结果（含未验证项）、已创建的 commit、rebuild 激活状态，以及是否还需要重启服务、新开会话或重新登录。
