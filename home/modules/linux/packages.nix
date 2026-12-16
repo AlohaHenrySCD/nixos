@@ -15,6 +15,8 @@
       # 桌面与系统工具
       bubblewrap # 为 Codex 提供 Linux 沙箱
       usbutils
+      pciutils # 用 lspci 查看 PCI 设备
+      lsof # 查看进程打开的文件和占用的端口
       wl-clipboard
       bzmenu # 基于启动器的蓝牙管理工具
       overskride # 图形化蓝牙管理客户端

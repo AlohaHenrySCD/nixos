@@ -82,6 +82,7 @@ in
       ++ (with pkgs; [
         bubblewrap
         gcc
+        lsof # 查看进程打开的文件和占用的端口
         wl-clipboard
         xclip
         gtrash
