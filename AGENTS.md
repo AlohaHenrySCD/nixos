@@ -16,6 +16,23 @@
 - 自定义数据表、特殊字符串和反直觉的环境变量、`overrideAttrs` 和源码补丁、用 `home.activation` 写可编辑文件，以及跨模块的隐式依赖，用 1–4 行说明原因与使用契约；临时适配注明何时可以移除。
 - 默认交互 shell 为 Fish，提供终端命令时优先使用 Fish 兼容语法。
 
+# AI 工具配置（AGENTS.md / Skills / 设置）
+
+注意区分**仓库规则**与**各 AI 工具的全局配置**，不要改错目标，也不要直接修改 `~/.gemini/` 或 `~/.codex/` 下的已部署文件：
+
+- **本仓库规则**：根目录 `AGENTS.md`（NixOS 配置仓库规范）、`manual/AGENTS.md`（用法指南编写规范）。
+- **Antigravity（`agy`）**：全局规则在 `home/antigravity-agents.md`，由 `home/home.nix` 用 `home.file` 链接到 `~/.gemini/config/AGENTS.md`。为避开 `read_file` 对 `/nix/store` 的限制，`home.activation` 先将共享技能复制为 `~/.gemini/config/skills/` 下的普通文件，再由 `t3AntigravityAgents` 将规则与技能链接到各 T3 实例。
+- **Codex**：全局规则在 `home/codex-agents.md`，运行配置与 `context`/`skills` 挂载在 `home/modules/common/codex.nix`（`context` 软链到 `~/.codex/AGENTS.md`；`settings` 在 `mutableSettings = true` 下于激活时合并进 `~/.codex/config.toml`，覆盖同名静态键，删除声明后可能残留旧键）。
+- **Claude Code**：运行配置与环境变量在 `home/modules/common/claude.nix`（`home/standalone/linux.nix` 中禁用）。
+- **共享 Skills**：统一放 `home/skills/`，由 `home/skill-sources.nix` 自动发现并同时部署到 Antigravity 与 Codex；单文件技能用 `<name>.md`（自动去掉 `.md` 后缀），多文件技能用 `<name>/` 目录，忽略 `README.md`。
+- **AI 工具包**：跨平台 CLI/工具在 `home/modules/common/packages.nix`，Linux 桌面端在 `home/modules/linux/packages.nix`，macOS 补充在 `home/darwin.nix`。
+- **编写与维护规范**：
+  - 确定性硬护栏优先下沉到配置、工具或 hook（如权限/只读角色隔离、`PreToolUse` hook，或确认对当前后端生效的深度限制——注意 Codex `agents.max_depth` 仅对 V1 生效、V2 会忽略），能由程序锁死的不要靠提示词软约束。
+  - 常驻全局 `AGENTS.md` 保持精简克制，只放每次对话必用、无法从代码推导且反复影响结果的默认契约与关键路标；一次性特例与阶段性方法论不要往常驻规则里堆。
+  - Skill 与 Subagent 职责正交：`home/skills/` 放按需加载的思维与工作方法论（管“怎么想”），子代理与委派配置负责上下文隔离、模型匹配和工具权限边界（管“在哪里用什么权限跑”）；主对话可按任务类型把调研、设计、复核类 Skill 直接指派给子代理组合使用。
+  - 给 AI 写规则和提示词时，用可观察的触发条件与取舍原则提供思考起点。除程序或配置的真实硬边界外，不用虚构数字、固定小节或机械模板框死 AI。
+  - 调整跨引擎委派规则时同步核对 `home/antigravity-agents.md`、`home/codex-agents.md` 与 `home/modules/common/codex.nix`，保持默认路由单向、单层止损声明对称，防止循环委派。
+
 # 快捷键与用法指南（`manual/`）
 
 - 新增、修改或删除快捷键时，同步更新 `manual/` 下对应工具的独立用法指南；增删指南时同步更新 `manual/shortcuts.md` 和 `manual/task-index.md`。具体编写与压缩规范见 `manual/AGENTS.md`。
