@@ -65,7 +65,7 @@
             "9" = "volumedown";
             "0" = "volumeup";
 
-            esc = "esc";
+            esc = "timeout(C-S-f12, 150, capslock)";
             capslock = "backspace";
             backspace = "toggle(plain)";
             leftshift = "esc";

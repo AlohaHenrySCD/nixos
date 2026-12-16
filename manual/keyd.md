@@ -14,12 +14,12 @@ All keys in this section are **physical** keys.
 
 | Physical key | Output / action |
 | --- | --- |
-| `` ` `` (Grave) | Tap for `Ctrl+Shift+F12` (Fcitx5 toggle) or hold for 150 ms for `Caps Lock` |
+| Esc, `` ` `` (Grave) | Tap for `Ctrl+Shift+F12` (Fcitx5 toggle) or hold for 150 ms for `Caps Lock` |
 | `1`, `2` | `Ctrl+Shift+C`, `Ctrl+Shift+V` (terminal copy/paste) |
 | `3`, `4`, `5` | `Ctrl+C`, `Ctrl+V`, `Ctrl+X` |
 | `6`, `7` | Brightness down / up |
 | `8`, `9`, `0` | Mute / volume down / volume up |
-| Esc, Left Shift | `Esc` |
+| Left Shift | `Esc` |
 | Backspace | Toggle the `plain` layer for literal digits, letters and punctuation. Press again to return. |
 | Caps Lock | `Backspace` |
 | Right Shift | `Delete` |
@@ -57,7 +57,7 @@ Hold Right Meta (Mac) / Right Alt (PC).
 | `w e` | `Ctrl+Shift+U`, `Ctrl+Shift+D` (Kitty half-page scroll) |
 | `a s d f b` | `Ctrl+A`, `Ctrl+U`, `Ctrl+D`, `Ctrl+F`, `Ctrl+B` (application-dependent) |
 
-`6…0`, `-`, `=` and `q r t y u i o p g h z v n` are disabled. Grave keeps its main-layer behavior.
+`6…0`, `-`, `=` and `q r t y u i o p g h z v n` are disabled. Esc and Grave keep their main-layer behavior.
 
 ## Number and function-key layer
 
@@ -71,7 +71,7 @@ Hold Left Meta (Mac) / Left Alt (PC).
 | `z x c v` | `+`, `-`, `*`, `/` |
 | `m , . /` | `-`, `=`, `.`, `%` |
 
-`1…0`, `-` and `=` are disabled. Grave keeps its main-layer behavior.
+`1…0`, `-` and `=` are disabled. Esc and Grave keep their main-layer behavior.
 
 ## Symbol layer
 
@@ -87,7 +87,7 @@ Hold Left Alt (Mac) / Left Super (PC), or hold `g` or `h` for 150 ms. To type `&
 | `n m , . /` | Backslash, `*`, `,`, `.`, `/` |
 | Left Ctrl, Right Alt (Mac) / Right Ctrl (PC) | `%`, `@` |
 
-`1…0`, `-` and `=` are disabled (`noop`) on the symbol and number layers; the navigation layer keeps `1…5` for copy/paste and disables `6…0`, `-` and `=`. Grave keeps its main-layer behavior on all three.
+`1…0`, `-` and `=` are disabled (`noop`) on the symbol and number layers; the navigation layer keeps `1…5` for copy/paste and disables `6…0`, `-` and `=`. Esc and Grave keep their main-layer behavior on all three.
 
 ## Useful sequences
 
@@ -101,7 +101,7 @@ Hold Left Alt (Mac) / Left Super (PC), or hold `g` or `h` for 150 ms. To type `&
 | Tap Left Ctrl | Toggle the original (`raw`) keyboard layout on / off |
 | Hold `s` + `t` | Open Kitty with Super+T |
 | Hold Left Alt (Mac) / Left Super (PC) or `g` / `h`, then press `c` / `v` | Type `[` / `]` |
-| Tap physical `` ` `` → type pinyin | Toggle Fcitx5 and compose text. Hold Grave for Caps Lock. |
+| Tap physical Esc or `` ` `` → type pinyin | Toggle Fcitx5 and compose text. Hold for Caps Lock. |
 | Physical Caps Lock / physical Right Shift | Delete the previous / next character (`Backspace` / `Delete`) |
 | Physical Left Shift | Send `Esc` |
 
@@ -109,4 +109,4 @@ Unlisted keys keep their inherited behavior. Press Backspace again to leave `pla
 
 ---
 
-[Asahi device selection](../hosts/asahi/default.nix) · [Shared keymap and mouse rules](../modules/keyd.nix) · Checked 2026-12-09 · [Index](shortcuts.md) · [Find by task](task-index.md)
+[Asahi device selection](../hosts/asahi/default.nix) · [Shared keymap and mouse rules](../modules/keyd.nix) · Checked 2026-12-16 · [Index](shortcuts.md) · [Find by task](task-index.md)

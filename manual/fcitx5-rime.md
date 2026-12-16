@@ -1,6 +1,6 @@
 # Fcitx5 / Rime
 
-Linux · Rime Ice · Keys below are logical keys after [keyd](keyd.md). Tapping physical `` ` `` toggles Fcitx5 (holding it sends Caps Lock). Physical Caps Lock sends Backspace and physical Right Shift sends Delete.
+Linux · Rime Ice · Keys below are logical keys after [keyd](keyd.md). Tapping physical Esc or `` ` `` toggles Fcitx5 (holding sends Caps Lock). Physical Caps Lock sends Backspace and physical Right Shift sends Delete.
 
 ## On this page
 
@@ -16,7 +16,7 @@ Linux · Rime Ice · Keys below are logical keys after [keyd](keyd.md). Tapping 
 | `Zenkaku/Hankaku / Hangul` | Additional input-method toggle keys |
 | `Hangul/Hanja / Hangul/Romaja` | Activate / deactivate input method |
 | `Super+Space / Super+Shift+Space` | Next / previous input-method group |
-| `Caps Lock` | Hold physical `` ` `` (Grave) to send Caps Lock and switch Rime ASCII mode, clearing the composition |
+| `Caps Lock` | Hold physical Esc or `` ` `` (Grave) to send Caps Lock and switch Rime ASCII mode, clearing the composition |
 | `Ctrl+Shift+P` | Toggle Chinese/English punctuation |
 | `Ctrl+Shift+4 / Ctrl+Shift+$` | Toggle simplified/traditional conversion |
 | `` F4 / Ctrl+` / Ctrl+Shift+` `` | Open Rime scheme/options menu |
@@ -66,7 +66,7 @@ Fcitx5 handles its own candidate keys before Rime. If Tab reaches Rime while com
 
 | Shortcut | Use |
 | --- | --- |
-| ``tap physical ` → pinyin → Tab → Space`` | Activate input, choose a candidate and confirm |
+| ``tap physical Esc or ` → pinyin → Tab → Space`` | Activate input, choose a candidate and confirm |
 | `pinyin → = → digit` | Page through candidates and choose one |
 | `raw text → symbol` (except `-=[]`) | Commit the original letters; the symbol follows Rime's punctuation/width settings |
 | `Ctrl+Shift+P → punctuation` | Change punctuation style |
@@ -79,4 +79,4 @@ Switching away from Rime commits raw input. Kitty reserves Ctrl+Shift+U for scro
 
 ---
 
-[Fcitx keys](../home/fcitx5.conf) · [Rime overrides](../home/rime-default.custom.yaml) · [Raw text on symbols](../home/rime-raw-on-symbol.lua) · [Linux integration](../home/modules/linux/fcitx5.nix) · symbol override requires rebuild and Rime redeploy · Checked 2026-12-09 · [Index](shortcuts.md) · [Find by task](task-index.md)
+[Fcitx keys](../home/fcitx5.conf) · [Rime overrides](../home/rime-default.custom.yaml) · [Raw text on symbols](../home/rime-raw-on-symbol.lua) · [Linux integration](../home/modules/linux/fcitx5.nix) · symbol override requires rebuild and Rime redeploy · Checked 2026-12-16 · [Index](shortcuts.md) · [Find by task](task-index.md)
