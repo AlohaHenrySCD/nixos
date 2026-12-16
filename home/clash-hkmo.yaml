@@ -1,5 +1,5 @@
-# 澳门线路实测：2026-10-29。非 AI 站点尚无稳定的代理加速收益。
-# 订阅保留节点；本文件覆盖规则及策略组，适用于 Mihomo / Clash Verge Rev。
+# 国内网络分流规则：保留订阅节点，覆盖规则、策略组与 DNS（适用于 Mihomo / Clash Verge Rev）。
+# 回到港澳等无墙环境时，可在面板将「兜底」或「代理」切为 DIRECT。
 mode: rule
 geodata-mode: true
 geodata-loader: memconservative
@@ -15,7 +15,23 @@ profile:
   store-selected: true
 
 dns:
-  direct-nameserver: []
+  # 覆盖 Clash Verge 默认 DNS 中含纯 UDP 8.8.8.8 的配置，避免国内 DNS 污染；
+  # 节点域名与直连域名走国内 DoH，未知/海外域名经「代理」走海外 DoH。
+  respect-rules: false
+  default-nameserver:
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+  proxy-server-nameserver:
+    - https://223.5.5.5/dns-query
+    - https://doh.pub/dns-query
+  direct-nameserver:
+    - https://223.5.5.5/dns-query
+    - https://doh.pub/dns-query
+  direct-nameserver-follow-policy: true
+  nameserver:
+    - https://1.1.1.1/dns-query#代理
+    - https://8.8.8.8/dns-query#代理
   fake-ip-filter:
     - '*.lan'
     - '*.local'
@@ -36,6 +52,9 @@ dns:
     'geosite:private': system
     '+.umac.mo': system
     '+.um.edu.mo': system
+    'geosite:cn,apple-cn,microsoft@cn,category-games@cn,category-ai-cn':
+      - https://223.5.5.5/dns-query
+      - https://doh.pub/dns-query
   fallback: []
   fallback-filter:
     geoip: false
@@ -51,20 +70,38 @@ tun:
     - 198.41.200.0/24
 
 proxy-groups:
+  - name: 代理
+    type: select
+    proxies:
+      - 自动选择
+      - DIRECT
+    include-all: true
+    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
+    url: https://www.gstatic.com/generate_204
+
+  - name: 自动选择
+    type: url-test
+    include-all: true
+    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
+    url: https://www.gstatic.com/generate_204
+    expected-status: 204
+    interval: 300
+    tolerance: 50
+
   - name: AI
     type: select
     proxies:
       - AI 自动选择
     include-all: true
     filter: '(?i)新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧'
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程'
+    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
 
   - name: AI 自动选择
     type: url-test
     include-all: true
     filter: '(?i)新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧'
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程'
+    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
     expected-status: 204
     interval: 300
@@ -75,17 +112,18 @@ proxy-groups:
     type: select
     include-all: true
     filter: '(?i)美国|United States|🇺🇸'
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程'
+    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
 
   - name: Google
     type: select
     proxies:
+      - 代理
       - DIRECT
     default-selected: 🇬🇧 英国 MT1
     include-all: true
     filter: '(MT1|M2)$'
-    exclude-filter: '(?i)IPV6'
+    exclude-filter: '(?i)IPV6|⚠️'
     url: https://www.gstatic.com/generate_204
 
   - name: 日本限定
@@ -96,22 +134,23 @@ proxy-groups:
     exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
 
-  - name: 慢站代理
+  - name: 兜底
     type: select
     proxies:
-      - AI
+      - 代理
       - DIRECT
-    include-all: true
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
-    url: https://www.gstatic.com/generate_204
 
 rules:
+  # 本地与内网直连
   - GEOSITE,private,DIRECT
   - GEOIP,private,DIRECT,no-resolve
+  - DOMAIN-SUFFIX,ts.net,DIRECT
+
+  # 专用分流
   - GEOSITE,google,Google
   - GEOSITE,anthropic,Claude
   - GEOSITE,category-ai-!cn,AI
-  - GEOSITE,category-ai-cn,AI
+  - GEOSITE,category-ai-cn,DIRECT
   - GEOSITE,dmm,日本限定
   # 日本限定的 Galgame 厂商站点，补充 DMM geosite。
   - DOMAIN-SUFFIX,akabeesoft2.com,日本限定
@@ -127,8 +166,24 @@ rules:
   - GEOSITE,tver,日本限定
   - DOMAIN-SUFFIX,animestore.docomo.ne.jp,日本限定
   - DOMAIN-SUFFIX,b-ch.com,日本限定
-  - DOMAIN-SUFFIX,tailscale.com,慢站代理
-  - DOMAIN-SUFFIX,tailscale.io,慢站代理
-  # 慢站需按本地线路复测后添加，优先 GEOSITE；示例（当前不启用）：
-  # - GEOSITE,github,慢站代理
-  - MATCH,DIRECT
+  - DOMAIN-SUFFIX,tailscale.com,代理
+  - DOMAIN-SUFFIX,tailscale.io,代理
+
+  # 被墙站点（含部分未进 geolocation-!cn 的子域名）与 Telegram 直连 IP
+  - GEOSITE,gfw,代理
+  - GEOIP,telegram,代理,no-resolve
+
+  # 国内与国区 CDN 直连（置于 geolocation-!cn 之前）
+  - GEOSITE,apple-cn,DIRECT
+  - GEOSITE,microsoft@cn,DIRECT
+  - GEOSITE,category-games@cn,DIRECT
+  - GEOSITE,cn,DIRECT
+
+  # 已知海外域名直接走代理，避免在 fake-ip 下触发多余的本地 DNS 解析
+  - GEOSITE,geolocation-!cn,代理
+
+  # 未收录国内站点按 IP 直连
+  - GEOIP,cn,DIRECT
+
+  # 兜底策略（国内默认走代理，切回港澳环境时可在面板切 DIRECT）
+  - MATCH,兜底
