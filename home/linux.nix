@@ -20,6 +20,7 @@
     ./modules/linux/fcitx5.nix
     ./modules/linux/fuzzel.nix
     ./modules/linux/gtk.nix
+    ./modules/linux/idle.nix
     ./modules/linux/libreoffice.nix
     ./modules/linux/mime.nix
     ./modules/linux/obsidian.nix
