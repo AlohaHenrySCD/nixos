@@ -23,7 +23,7 @@
 - **本仓库规则**：根目录 `AGENTS.md`（NixOS 配置仓库规范）、`manual/AGENTS.md`（用法指南编写规范）。
 - **Antigravity（`agy`）**：全局规则在 `home/antigravity-agents.md`，由 `home/home.nix` 用 `home.file` 链接到 `~/.gemini/config/AGENTS.md`。为避开 `read_file` 对 `/nix/store` 的限制，`home.activation` 先将共享技能复制为 `~/.gemini/config/skills/` 下的普通文件，再由 `t3AntigravityAgents` 将规则与技能链接到各 T3 实例。
 - **Codex**：全局规则在 `home/codex-agents.md`，运行配置与 `context`/`skills` 挂载在 `home/modules/common/codex.nix`（`context` 软链到 `~/.codex/AGENTS.md`；`settings` 在 `mutableSettings = true` 下于激活时合并进 `~/.codex/config.toml`，覆盖同名静态键，删除声明后可能残留旧键）。
-- **Claude Code**：运行配置与环境变量在 `home/modules/common/claude.nix`（`home/standalone/linux.nix` 中禁用）。
+- **Claude Code**：运行配置与环境变量在 `home/modules/common/claude.nix`（已重定向至 DeepSeek Anthropic 兼容端点；`home/standalone/linux.nix` 中禁用）。
 - **共享 Skills**：统一放 `home/skills/`，由 `home/skill-sources.nix` 自动发现并同时部署到 Antigravity 与 Codex；单文件技能用 `<name>.md`（自动去掉 `.md` 后缀），多文件技能用 `<name>/` 目录，忽略 `README.md`。
 - **AI 工具包**：跨平台 CLI/工具在 `home/modules/common/packages.nix`，Linux 桌面端在 `home/modules/linux/packages.nix`，macOS 补充在 `home/darwin.nix`。
 - **编写与维护规范**：
