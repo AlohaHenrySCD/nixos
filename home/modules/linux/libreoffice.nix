@@ -5,7 +5,8 @@
   ...
 }:
 {
-  home.packages = [ pkgs.libreoffice-qt6 ];
+  # aarch64-linux Hydra 上 libreoffice-qt 经常超时无缓存，临时改用有缓存的 GTK 版；稳定后可换回 libreoffice-qt。
+  home.packages = [ pkgs.libreoffice ];
 
   # LibreOffice 会重写整个文件，激活时只合并需关闭的检查项。
   home.activation.libreofficeConfig =
