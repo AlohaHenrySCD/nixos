@@ -54,9 +54,10 @@
 
       (lib.hiPrio jdk25)
       (lib.lowPrio jdk8)
+      dotnet-sdk_8 # Terraria tModLoader 模组离线编译（net8.0）
 
       nodejs
-      python3
+      (python3.withPackages (ps: [ ps.pillow ]))
       uv # 管理 Python 环境和依赖
       black # 格式化 Python 代码
       rustc
