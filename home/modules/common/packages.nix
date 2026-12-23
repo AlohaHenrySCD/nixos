@@ -42,6 +42,7 @@
       trash-cli # 将文件移到回收站
       dnsutils # 用 dig 和 nslookup 查询 DNS
       wget # 下载文件
+      openssl # 检查证书与 TLS 连接
       sops # 加密和编辑机密配置
       age # 加密和解密文件
 
@@ -57,7 +58,13 @@
       dotnet-sdk_8 # Terraria tModLoader 模组离线编译（net8.0）
 
       nodejs
-      (python3.withPackages (ps: [ ps.pillow ]))
+      (python3.withPackages (ps: [
+        ps.pillow
+        ps.numpy
+        ps.pyyaml
+        ps.beautifulsoup4
+        ps.hjson
+      ]))
       uv # 管理 Python 环境和依赖
       black # 格式化 Python 代码
       rustc
