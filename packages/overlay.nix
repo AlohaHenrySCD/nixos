@@ -11,6 +11,7 @@ in
 // lib.optionalAttrs stdenv.hostPlatform.isLinux {
   pomotroid = callPackage ./pomotroid.nix { };
   quit-focused-app = callPackage ./quit-focused-app { };
+  reminder = callPackage ./reminder { };
   squirreldisk = callPackage ./squirreldisk.nix { };
   waybar-niri-windows = callPackage ./waybar-niri-windows.nix { };
 }

@@ -1,0 +1,516 @@
+mod config;
+mod daemon;
+mod ipc;
+mod logic;
+mod niri;
+mod screentime;
+mod trails;
+mod ui;
+
+use anyhow::Result;
+use chrono::Local;
+use clap::{Parser, Subcommand, ValueEnum};
+
+use crate::config::AppPaths;
+use crate::ipc::{send_daemon_request_sync, DaemonRequest};
+use crate::logic::Tab;
+use crate::screentime::{format_duration_compact, ScreentimeDb};
+use crate::trails::{DailyFile, RoutinesFile};
+
+#[derive(Parser)]
+#[command(
+    name = "reminder",
+    version,
+    about = "轻量级桌面节律与屏幕使用时间工具 (Niri + GTK4)"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// 启动后台守护进程（采集 Niri 屏幕时间、锁屏/休眠感知、整点提醒与 IPC）
+    Daemon,
+    /// 打开居中浮窗界面
+    Open {
+        /// 初始打开的标签页
+        #[arg(long, value_enum, default_value_t = TabArg::Check)]
+        tab: TabArg,
+    },
+    /// 输出今日屏幕使用时间、聚焦任务与日常完成度
+    Status {
+        /// 以 JSON 格式输出
+        #[arg(long)]
+        json: bool,
+    },
+    /// 手动触发一次解锁逻辑（便于验证）
+    Unlock {
+        /// 遵守解锁冷却时间（默认手动触发忽略冷却）
+        #[arg(long)]
+        respect_cooldown: bool,
+    },
+    /// 校验内置 GTK4 Everforest CSS 是否存在解析错误
+    ValidateCss,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum TabArg {
+    Plan,
+    Check,
+    Record,
+}
+
+impl From<TabArg> for Tab {
+    fn from(value: TabArg) -> Self {
+        match value {
+            TabArg::Plan => Tab::Plan,
+            TabArg::Check => Tab::Check,
+            TabArg::Record => Tab::Record,
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .with_target(false)
+        .init();
+
+    let cli = Cli::parse();
+    let paths = AppPaths::resolve()?;
+    let config = paths.load_or_create_config()?;
+
+    match cli.command {
+        Commands::Daemon => {
+            let rt = tokio::runtime::Runtime::new()?;
+            rt.block_on(daemon::run_daemon(paths, config))
+        }
+        Commands::Open { tab } => ui::run_ui(paths, config, tab.into()),
+        Commands::Status { json } => run_status(&paths, &config, json),
+        Commands::Unlock { respect_cooldown } => run_unlock(&paths, &config, !respect_cooldown),
+        Commands::ValidateCss => {
+            let errs = ui::validate_css()?;
+            if errs.is_empty() {
+                println!("CSS OK: no parsing errors");
+                Ok(())
+            } else {
+                for e in &errs {
+                    eprintln!("CSS ERROR: {e}");
+                }
+                anyhow::bail!("CSS 校验失败，共 {} 处错误", errs.len())
+            }
+        }
+    }
+}
+
+fn run_status(paths: &AppPaths, config: &config::Config, as_json: bool) -> Result<()> {
+    let today = Local::now().date_naive();
+    let daemon_resp = send_daemon_request_sync(&paths.daemon_sock, &DaemonRequest::Status).ok();
+    let live = daemon_resp.as_ref().and_then(|r| r.live_session.clone());
+
+    let db = ScreentimeDb::open(&paths.screentime_db)?;
+    let summary = db.query_day(today, live.as_ref())?;
+
+    let trails_dir = config.resolved_trails_dir();
+    let routines_def = RoutinesFile::load(&trails_dir)
+        .map(|r| r.items)
+        .unwrap_or_default();
+    let daily = DailyFile::load_if_exists(&trails_dir, today)?;
+
+    let (focus_done, focus_total, routine_done, routine_total) = if let Some(d) = daily {
+        let f = d.focus_items();
+        let r = d.routine_items();
+        (
+            f.iter().filter(|t| t.checked).count(),
+            f.len(),
+            r.iter().filter(|t| t.checked).count(),
+            r.len(),
+        )
+    } else {
+        (0, 0, 0, routines_def.len())
+    };
+
+    if as_json {
+        let out = serde_json::json!({
+            "date": summary.date,
+            "daemon_running": daemon_resp.is_some(),
+            "locked": daemon_resp.as_ref().map(|r| r.locked).unwrap_or(false),
+            "active_cycle_seconds": daemon_resp.as_ref().map(|r| r.active_seconds).unwrap_or(0),
+            "total_seconds": summary.total_seconds,
+            "top_buckets": summary.buckets.iter().take(8).collect::<Vec<_>>(),
+            "focus": { "done": focus_done, "total": focus_total },
+            "routines": { "done": routine_done, "total": routine_total },
+        });
+        println!("{}", serde_json::to_string_pretty(&out)?);
+        return Ok(());
+    }
+
+    let daemon_state = match &daemon_resp {
+        Some(r) if r.locked => "运行中 (已锁屏)",
+        Some(_) => "运行中",
+        None => "未运行",
+    };
+    println!("日期: {}  |  守护进程: {}", summary.date, daemon_state);
+    println!("今日活跃: {}", format_duration_compact(summary.total_seconds));
+    println!("今日聚焦: {focus_done}/{focus_total}  |  每日日常: {routine_done}/{routine_total}");
+    if summary.buckets.is_empty() {
+        println!("Top 应用: 暂无记录");
+    } else {
+        println!("Top 应用:");
+        for b in summary.buckets.iter().take(6) {
+            println!("  - {:<16} {}", b.bucket, format_duration_compact(b.seconds));
+        }
+    }
+    Ok(())
+}
+
+fn run_unlock(paths: &AppPaths, config: &config::Config, bypass_cooldown: bool) -> Result<()> {
+    match send_daemon_request_sync(
+        &paths.daemon_sock,
+        &DaemonRequest::Unlock { bypass_cooldown },
+    ) {
+        Ok(resp) => {
+            if let Some(msg) = resp.message {
+                println!("{msg}");
+            }
+            Ok(())
+        }
+        Err(_) => {
+            // 守护进程未运行时的本地兜底：按今日是否已规划直接拉起界面
+            let planned = daemon::is_today_planned(&config.resolved_trails_dir());
+            let tab = if planned { Tab::Check } else { Tab::Plan };
+            println!("守护进程未运行，直接打开 {} 页", tab.as_str());
+            ui::run_ui(paths.clone(), config.clone(), tab)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+    use tempfile::TempDir;
+
+    use crate::config::Config;
+    use crate::logic::{is_sleep_jump, RhythmAction, RhythmStateMachine, Tab};
+    use crate::niri::NiriWindowState;
+    use crate::screentime::{
+        local_midnight_ts, split_interval_by_local_day, ActiveSessionTracker, ActiveWindow,
+        LiveSession, ScreentimeDb,
+    };
+    use crate::trails::{
+        previous_day_incomplete_focus, DailyFile, EventsFile, PoliciesFile,
+    };
+
+    #[test]
+    fn events_parse_add_check_lossless() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("events.md");
+        let raw = "# 事件池\n\n> 顶部说明\n\n## 进行中\n\n### 回家\n- [ ] 订票\n- [ ] 眼镜\n\n## 待确认\n- [x] 旧事项\n";
+        std::fs::write(&path, raw).unwrap();
+
+        let mut ev = EventsFile::load(dir.path()).unwrap();
+        let inc = ev.incomplete_items();
+        assert_eq!(inc.len(), 2);
+        assert_eq!(inc[0].section, "进行中 / 回家");
+        assert_eq!(inc[0].text, "订票");
+
+        ev.set_checked(inc[0].line_index, true);
+        ev.add_item(Some("进行中"), "买耳机");
+        ev.save().unwrap();
+
+        let reloaded = std::fs::read_to_string(&path).unwrap();
+        assert!(reloaded.contains("> 顶部说明"));
+        assert!(reloaded.contains("- [x] 订票"));
+        assert!(reloaded.contains("- [ ] 眼镜"));
+        assert!(reloaded.contains("- [ ] 买耳机"));
+        assert!(reloaded.contains("- [x] 旧事项"));
+        // 应插在 `### 回家` 子标题之前，而不是混进 `### 回家` 下
+        let buy_pos = reloaded.find("- [ ] 买耳机").unwrap();
+        let home_pos = reloaded.find("### 回家").unwrap();
+        assert!(buy_pos < home_pos);
+    }
+
+    #[test]
+    fn policies_parse_and_cascade_prune() {
+        let raw = r#"# RSIP 国策树
+
+> 当前冻结：晚间链冻到 2026-12-26
+
+## 晚间稳态链
+- [x] **根A**
+  - [x] **子A1**
+    - [x] **孙A1a**
+  - [x] **子A2**
+
+## 日间启动链
+- [x] **根B**
+  - [x] **子B1**
+"#;
+        let mut pf = PoliciesFile::from_markdown("policies.md".into(), raw);
+        assert_eq!(pf.freeze_status, "晚间链冻到 2026-12-26");
+        assert_eq!(pf.nodes.len(), 6);
+
+        // 取消 子A1 -> 应级联取消 孙A1a，但不影响 根A、子A2、根B、子B1
+        let child_a1_line = pf.nodes[1].line_index;
+        let pruned = pf.toggle_by_line(child_a1_line, false);
+        assert_eq!(pruned, 2);
+        assert!(pf.nodes[0].checked);
+        assert!(!pf.nodes[1].checked);
+        assert!(!pf.nodes[2].checked);
+        assert!(pf.nodes[3].checked);
+        assert!(pf.nodes[4].checked);
+        assert!(pf.nodes[5].checked);
+
+        // 勾回 子A1 -> 仅勾选 子A1，不自动勾回 孙A1a
+        let checked = pf.toggle_by_line(child_a1_line, true);
+        assert_eq!(checked, 1);
+        assert!(pf.nodes[1].checked);
+        assert!(!pf.nodes[2].checked);
+
+        let md = pf.to_markdown();
+        assert!(md.contains("  - [x] **子A1**"));
+        assert!(md.contains("    - [ ] **孙A1a**"));
+        assert!(md.contains("> 当前冻结：晚间链冻到 2026-12-26"));
+    }
+
+    #[test]
+    fn daily_roundtrip_and_previous_incomplete() {
+        let dir = TempDir::new().unwrap();
+        let routines = vec!["早起不看手机".to_string(), "去图书馆".to_string()];
+        let yesterday = NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+
+        let mut d_prev = DailyFile::load_or_create(dir.path(), yesterday, &routines).unwrap();
+        d_prev.add_focus("完成报告");
+        d_prev.add_focus("拿快递");
+        let f_prev = d_prev.focus_items();
+        d_prev.set_task_checked(f_prev[0].line_index, true);
+        d_prev.save().unwrap();
+
+        let carried = previous_day_incomplete_focus(dir.path(), today).unwrap();
+        assert_eq!(carried.len(), 1);
+        assert_eq!(carried[0].text, "拿快递");
+
+        let mut d_today = DailyFile::load_or_create(dir.path(), today, &routines).unwrap();
+        assert!(!d_today.is_planned());
+        d_today.add_focus("拿快递");
+        assert!(d_today.is_planned());
+
+        let r_items = d_today.routine_items();
+        assert_eq!(r_items.len(), 2);
+        d_today.set_task_checked(r_items[0].line_index, true);
+
+        d_today.append_record("09:15", "第一行思考\n第二行补充");
+        d_today.save().unwrap();
+
+        let reloaded = DailyFile::load_if_exists(dir.path(), today)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reloaded.focus_items().len(), 1);
+        assert!(reloaded.routine_items()[0].checked);
+        assert!(!reloaded.routine_items()[1].checked);
+        let recs = reloaded.records();
+        assert_eq!(recs.len(), 1);
+        assert_eq!(recs[0].time.as_deref(), Some("09:15"));
+        assert_eq!(recs[0].text, "第一行思考\n第二行补充");
+
+        // 删除聚焦项
+        let mut d_del = reloaded;
+        let fi = d_del.focus_items()[0].line_index;
+        assert!(d_del.remove_focus(fi));
+        assert!(!d_del.is_planned());
+    }
+
+    #[test]
+    fn title_rules_and_app_aliases_classification() {
+        let cfg = Config::default();
+        let rules = cfg.compile_title_rules();
+        assert_eq!(
+            cfg.classify_bucket(&rules, "chromium-browser", "AI对抗_哔哩哔哩_bilibili - Chromium"),
+            "Bilibili"
+        );
+        assert_eq!(
+            cfg.classify_bucket(&rules, "google-chrome", "Rust tutorial - YouTube"),
+            "YouTube"
+        );
+        assert_eq!(
+            cfg.classify_bucket(&rules, "chromium-browser", "某问题 - 知乎"),
+            "知乎"
+        );
+        assert_eq!(
+            cfg.classify_bucket(&rules, "chromium-browser", "Home / X - Chromium"),
+            "X"
+        );
+        assert_eq!(
+            cfg.classify_bucket(&rules, "chromium-browser", "普通网页 - Chromium"),
+            "Chromium"
+        );
+        assert_eq!(
+            cfg.classify_bucket(&rules, "kitty", "~/dev/reminder"),
+            "Terminal"
+        );
+        assert_eq!(
+            cfg.classify_bucket(&rules, "md.obsidian.Obsidian", "events - obsidian"),
+            "Obsidian"
+        );
+    }
+
+    #[test]
+    fn screentime_cross_day_split_and_aggregation() {
+        let d1 = NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
+        let d2 = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let midnight = local_midnight_ts(d2);
+
+        let chunks = split_interval_by_local_day(midnight - 600, midnight + 300);
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0], (midnight - 600, midnight));
+        assert_eq!(chunks[1], (midnight, midnight + 300));
+
+        let db = ScreentimeDb::open_in_memory().unwrap();
+        db.insert_interval(
+            midnight - 600,
+            midnight + 300,
+            "kitty",
+            "~/dev",
+            "Terminal",
+        )
+        .unwrap();
+        db.insert_interval(
+            midnight + 600,
+            midnight + 1800,
+            "chromium-browser",
+            "Rust - YouTube",
+            "YouTube",
+        )
+        .unwrap();
+
+        let s1 = db.query_day(d1, None).unwrap();
+        assert_eq!(s1.total_seconds, 600);
+        assert_eq!(s1.buckets[0].bucket, "Terminal");
+        assert_eq!(s1.segments.len(), 1);
+        assert!((s1.segments[0].end_sec_of_day - 86_400.0).abs() < 0.01);
+
+        let live = LiveSession {
+            start_ts: midnight + 1800,
+            end_ts: midnight + 1920,
+            app_id: "kitty".to_string(),
+            title: "~/dev".to_string(),
+            bucket: "Terminal".to_string(),
+        };
+        let s2 = db.query_day(d2, Some(&live)).unwrap();
+        assert_eq!(s2.total_seconds, 300 + 1200 + 120);
+        assert_eq!(s2.buckets[0].bucket, "YouTube");
+        assert_eq!(s2.buckets[0].seconds, 1200);
+        assert_eq!(s2.buckets[1].bucket, "Terminal");
+        assert_eq!(s2.buckets[1].seconds, 420);
+        assert_eq!(s2.segments.len(), 3);
+    }
+
+    #[test]
+    fn tracker_flushes_and_pauses_cleanly() {
+        let cfg = Config::default();
+        let db = ScreentimeDb::open_in_memory().unwrap();
+        let mut tracker = ActiveSessionTracker::new(db, cfg);
+        let d = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let t0 = local_midnight_ts(d) + 3600;
+
+        tracker
+            .set_focus(
+                Some(ActiveWindow {
+                    app_id: "kitty".into(),
+                    title: "cargo test".into(),
+                }),
+                t0,
+            )
+            .unwrap();
+        tracker.flush(t0 + 15).unwrap();
+        tracker.flush(t0 + 60).unwrap();
+        tracker.pause(t0 + 90).unwrap();
+        // 锁屏期间不应累计
+        let s = tracker.db().query_day(d, None).unwrap();
+        assert_eq!(s.total_seconds, 90);
+        assert_eq!(s.segments.len(), 1);
+    }
+
+    #[test]
+    fn niri_event_state_tracks_focus_and_title_change() {
+        let mut st = NiriWindowState::default();
+        let e1 = r#"{"WindowsChanged":{"windows":[{"id":1,"app_id":"kitty","title":"shell","is_focused":true},{"id":2,"app_id":"chromium-browser","title":"Home","is_focused":false}]}}"#;
+        let ch = st.apply_event_line(e1).unwrap().unwrap();
+        assert_eq!(ch.app_id, "kitty");
+
+        let e2 = r#"{"WindowFocusChanged":{"id":2}}"#;
+        let ch2 = st.apply_event_line(e2).unwrap().unwrap();
+        assert_eq!(ch2.app_id, "chromium-browser");
+        assert_eq!(ch2.title, "Home");
+
+        let e3 = r#"{"WindowOpenedOrChanged":{"window":{"id":2,"app_id":"chromium-browser","title":"bilibili video","is_focused":true}}}"#;
+        let ch3 = st.apply_event_line(e3).unwrap().unwrap();
+        assert_eq!(ch3.title, "bilibili video");
+
+        let e4 = r#"{"WindowClosed":{"id":2}}"#;
+        let ch4 = st.apply_event_line(e4).unwrap();
+        assert!(ch4.is_none());
+    }
+
+    #[test]
+    fn rhythm_state_machine_unlock_cooldown_and_hourly() {
+        let mut sm = RhythmStateMachine::new(60, 30);
+
+        // 活跃 59m59s 不触发提醒
+        assert!(sm.on_tick(3599).is_empty());
+        // 再过 1s 触发整点提醒并清零
+        assert_eq!(sm.on_tick(1), vec![RhythmAction::NotifyHourly { minutes: 60 }]);
+        assert_eq!(sm.active_seconds(), 0);
+
+        // 锁屏暂停并清零计时
+        sm.on_tick(1200);
+        let lock_acts = sm.on_lock_changed(true, 100, false);
+        assert_eq!(lock_acts, vec![RhythmAction::PauseScreentime { at_ts: 100 }]);
+        assert_eq!(sm.active_seconds(), 0);
+        assert!(sm.on_tick(4000).is_empty());
+
+        // 解锁且今日未规划 -> 打开 Plan
+        let unlock1 = sm.on_lock_changed(false, 200, false);
+        assert_eq!(
+            unlock1,
+            vec![
+                RhythmAction::ResumeScreentime,
+                RhythmAction::OpenUi { tab: Tab::Plan }
+            ]
+        );
+
+        // 冷却期内再次锁/解锁 -> 仅恢复统计，不重复弹窗
+        sm.on_lock_changed(true, 210, true);
+        let unlock2 = sm.on_lock_changed(false, 215, true);
+        assert_eq!(unlock2, vec![RhythmAction::ResumeScreentime]);
+
+        // 过冷却期且已规划 -> 打开 Check
+        sm.on_lock_changed(true, 250, true);
+        let unlock3 = sm.on_lock_changed(false, 260, true);
+        assert_eq!(
+            unlock3,
+            vec![
+                RhythmAction::ResumeScreentime,
+                RhythmAction::OpenUi { tab: Tab::Check }
+            ]
+        );
+
+        // 休眠时钟跳变检测：必须使用跳变前的 prev_wall 暂停统计，不把休眠时长算作活跃时间
+        assert!(is_sleep_jump(60, 1));
+        assert!(!is_sleep_jump(2, 1));
+        let jump_acts = sm.on_resume_after_clock_jump(300, 3900, true);
+        assert_eq!(
+            jump_acts,
+            vec![
+                RhythmAction::PauseScreentime { at_ts: 300 },
+                RhythmAction::ResumeScreentime,
+                RhythmAction::OpenUi { tab: Tab::Check }
+            ]
+        );
+    }
+}

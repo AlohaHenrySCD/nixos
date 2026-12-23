@@ -14,6 +14,7 @@
     ./modules/linux/clipboard.nix
     ./modules/linux/chromium.nix
     ./modules/linux/quit-focused-app.nix
+    ./modules/linux/reminder.nix
     ./modules/linux/kitty-session.nix
 
     ./modules/linux/bar.nix

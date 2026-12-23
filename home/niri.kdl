@@ -251,6 +251,13 @@ animations {
 // https://niri-wm.github.io/niri/Configuration:-Window-Rules
 
 window-rule {
+    match app-id="^reminder$"
+    open-floating true
+    default-column-width { fixed 680; }
+    default-window-height { fixed 760; }
+}
+
+window-rule {
     match app-id="^wiremix-mixer$"
     open-floating true
     default-column-width { fixed 640; }
@@ -333,6 +340,8 @@ binds {
     }
     Mod+B hotkey-overlay-title="Run an Application: chromium" { spawn "chromium"; }
     Mod+G hotkey-overlay-title="Run an Application: kazumi" { spawn "kazumi"; }
+    Mod+N hotkey-overlay-title="Open Reminder (Check)" { spawn "reminder" "open" "--tab" "check"; }
+    Mod+Shift+N hotkey-overlay-title="Open Reminder (Record)" { spawn "reminder" "open" "--tab" "record"; }
     Super+Alt+L hotkey-overlay-title="Lock the Screen: swaylock" { spawn "swaylock"; }
 
     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.

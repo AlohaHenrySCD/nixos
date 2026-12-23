@@ -25,6 +25,7 @@
 | `Mod+Ctrl+D` | Look up primary selected text in GoldenDict; fall back to clipboard text |
 | `Mod+B` | Launch Chromium |
 | `Mod+G` | Launch Kazumi |
+| `Mod+N` / `Mod+Shift+N` | Open Reminder floating panel on Check / Record tab (`Alt+1…3` switches tabs, `Esc` closes) |
 
 ## Screenshots and session
 
@@ -115,4 +116,4 @@ Media/brightness keys and Orca work while locked. Logout opens a confirmation me
 
 ---
 
-[Configuration](../home/niri.kdl) · [Logout helper](../home/modules/linux/kitty-session.py) · Checked 2026-12-09 · [Index](shortcuts.md) · [Find by task](task-index.md)
+[Configuration](../home/niri.kdl) · [Logout helper](../home/modules/linux/kitty-session.py) · [Reminder](../home/modules/linux/reminder.nix) · Checked 2026-12-24 · [Index](shortcuts.md) · [Find by task](task-index.md)
