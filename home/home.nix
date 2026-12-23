@@ -30,11 +30,14 @@
   home.stateVersion = "26.05";
   home.enableNixpkgsReleaseCheck = false;
   home.username = constants.username;
+  home.sessionPath = [ "${config.home.homeDirectory}/.dotnet/tools" ];
   home.sessionVariables = {
     EDITOR = "ms";
     VISUAL = "ms";
     SUDO_EDITOR = "ms";
     RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
+    # dotnet 全局工具（如 ilspycmd）的 apphost 需靠 DOTNET_ROOT 定位 Nix store 中的 libhostfxr。
+    DOTNET_ROOT = "${pkgs.dotnet-sdk_8}/share/dotnet";
     RUSTUP_DIST_SERVER = "https://rsproxy.cn";
     RUSTUP_UPDATE_ROOT = "https://rsproxy.cn/rustup";
     # T3 Code spawns cloudflared without --grace-period (default 30s) or forceKillAfter,
