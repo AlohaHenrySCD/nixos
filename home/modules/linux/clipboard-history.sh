@@ -37,7 +37,7 @@ case "${1:-}" in
   status)
     count=$(list_entries | wc -l)
     jq -cn --argjson n "$count" '{
-      text: (if $n == 0 then "󰅌" else "󰅌 \($n)" end),
+      text: "󰅌",
       tooltip: "剪贴板历史 · \($n) 条\n左键选择 · 右键管理",
       class: (if $n == 0 then "empty" else "active" end)
     }'

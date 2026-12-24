@@ -260,8 +260,8 @@ window-rule {
 window-rule {
     match app-id="^wiremix-mixer$"
     open-floating true
-    default-column-width { fixed 640; }
-    default-window-height { fixed 420; }
+    default-column-width { fixed 840; }
+    default-window-height { fixed 360; }
     default-floating-position x=12 y=12 relative-to="top-right"
 }
 

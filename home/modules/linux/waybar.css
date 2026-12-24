@@ -49,8 +49,8 @@ tooltip label { color: @fg; }
 #workspaces button.focused { background: @green; color: @bg; }
 #workspaces button.urgent { background: @red; color: @bg; }
 
-#mpris, #custom-input-method, #custom-clipboard, #custom-system, #disk, #memory,
-#cpu, #network, #bluetooth, #custom-app-audio, #pulseaudio, #upower, #clock {
+#custom-power, #mpris, #custom-input-method, #custom-clipboard, #custom-system, #disk, #memory,
+#cpu, #network, #bluetooth, #pulseaudio, #upower, #clock {
   padding: 0 8px;
   margin: 1px 0;
   border-radius: 5px;
@@ -66,6 +66,7 @@ tooltip label { color: @fg; }
 }
 .cffi-niri-windows .tile:active { background: @green; color: @bg; }
 .cffi-niri-windows .tile.urgent { background: @red; color: @bg; }
+#custom-power { color: @red; }
 #mpris { color: @aqua; }
 #mpris.paused, #mpris.stopped { color: @muted; }
 #custom-input-method { color: @yellow; }
@@ -78,9 +79,6 @@ tooltip label { color: @fg; }
 #custom-system, #memory { color: @aqua; }
 #disk, #upower { color: @green; }
 #upower image { margin-right: 4px; }
-#custom-app-audio { color: @aqua; }
-#custom-app-audio.muted { color: @muted; }
-#custom-app-audio.empty { padding: 0; margin: 0; }
 #cpu, #pulseaudio { color: @yellow; }
 #network, #bluetooth { color: @blue; }
 #clock { color: @fg; background: @bg_alt; }

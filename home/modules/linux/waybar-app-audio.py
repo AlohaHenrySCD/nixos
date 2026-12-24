@@ -266,11 +266,8 @@ def main(args):
     result = {"text": "", "class": "empty", "alt": "empty", "tooltip": "无应用播放流"}
     if target:
         volume, muted = levels[target.id]
-        label = " ".join(target.name.split())
-        if len(label) > 10:
-            label = label[:9] + "…"
         icon = "󰝟" if muted else ""
-        result = {"text": f"{icon} {label} {volume}", "class": "muted" if muted else "active",
+        result = {"text": f"{icon} {volume}", "class": "muted" if muted else "active",
                   "alt": mode, "tooltip": "\n".join([mode, *rows, "",
                     "滚轮调音量 · 右键静音 · 左键切换应用 · 中键混音器"])}
     print(json.dumps(result, ensure_ascii=False))

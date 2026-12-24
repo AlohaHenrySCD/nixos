@@ -77,6 +77,7 @@ in
         modules-center = [ ];
 
         modules-left = [
+          "custom/power"
           "niri/workspaces"
           "group/system"
           "cffi/niri-windows"
@@ -87,7 +88,6 @@ in
           "custom/clipboard"
           "network"
           "bluetooth"
-          "custom/app-audio"
           "pulseaudio"
           "upower"
           "group/tray"
@@ -95,6 +95,34 @@ in
         ];
 
         # ── 状态栏模块 ──
+        "custom/power" = {
+          format = "${icon "⏻"}";
+          tooltip = true;
+          tooltip-format = "锁屏 / 睡眠 / 注销 / 重启 / 关机";
+          on-click = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "waybar-power-menu";
+              runtimeInputs = [
+                config.programs.fuzzel.package
+                pkgs.systemd
+              ];
+              text = ''
+                choice=$(
+                  printf '%s\n' 锁屏 睡眠 注销 重启 关机 |
+                    fuzzel --dmenu --only-match --lines=5 --prompt '电源 > '
+                ) || exit 0
+                case "$choice" in
+                  锁屏) exec loginctl lock-session ;;
+                  睡眠) exec systemctl suspend ;;
+                  注销) exec kitty-session logout ;;
+                  重启) exec systemctl reboot ;;
+                  关机) exec systemctl poweroff ;;
+                esac
+              '';
+            }
+          );
+        };
+
         "group/tray" = {
           orientation = "horizontal";
           drawer = {
@@ -349,19 +377,6 @@ in
           on-click-right = "${pkgs.overskride}/bin/overskride";
         };
 
-        "custom/app-audio" = {
-          exec = "${appAudio} status";
-          return-type = "json";
-          interval = 2;
-          signal = 8;
-          escape = true;
-          on-click = "${appAudio} menu";
-          on-click-right = "${appAudio} mute";
-          on-click-middle = "${appAudio} mixer";
-          on-scroll-up = "${appAudio} volume up";
-          on-scroll-down = "${appAudio} volume down";
-        };
-
         pulseaudio = {
           format = "${icon "{icon}"} {volume}%";
           format-muted = "${icon "󰝟"}";
@@ -377,8 +392,8 @@ in
           scroll-step = 2;
           tooltip-format = "{desc}";
           on-click = "${appAudio} mixer";
-          on-click-middle = "${pkgs.pavucontrol}/bin/pavucontrol";
-          on-click-right = "${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
+          on-click-middle = "${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
+          on-click-right = "${pkgs.pavucontrol}/bin/pavucontrol";
         };
 
         upower = {
