@@ -25,6 +25,16 @@
       "translator/contextual_suggestions": true
       "translator/max_homophones": 7
       "translator/max_homographs": 7
+      # 补开雾凇默认注释掉的音节内颠倒纠错（可能与全拼简拼混输及「会啊、追啊、去哪、露娜」等词冲突）。
+      "speller/algebra/+":
+        - 'derive/([qjx])ia$/$1ai/' # qai → qia
+        - 'derive/([wrtypsdfghklzcbnm])an$/$1na/' # dna → dan
+        - 'derive/([wrpsdfghklzcbnm])en$/$1ne/' # rne → ren
+        - 'derive/([qypjlxbnm])in$/$1ni/' # qni → qin
+        - 'derive/([qrtysdghjklzxc])un$/$1nu/' # qnu → qun
+        - 'derive/([qtpdjlxbnm])ian$/$1ain/'
+        - 'derive/([g|h|k|zh|ch|sh])uai$/$1uia/'
+        - 'derive/([qrtysdghjklzxcn])uan$/$1una/'
   '';
   home.file.".local/share/fcitx5/rime/lua/raw_on_symbol.lua".source = ../../rime-raw-on-symbol.lua;
 
