@@ -4,6 +4,7 @@ let
   inherit (prev) lib stdenv;
 in
 {
+  anthropic-serif-cjk = callPackage ./anthropic-serif-cjk.nix { };
   ecdict-stardict = callPackage ./ecdict-stardict.nix { };
   harmonyos-sans-sc = callPackage ./harmonyos-sans-sc.nix { };
   jetbrains-sans = callPackage ./jetbrains-sans.nix { };

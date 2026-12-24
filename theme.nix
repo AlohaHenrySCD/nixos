@@ -60,6 +60,7 @@ in
         lxgw-wenkai-gb-screen
         lxgw-neoxihei
         harmonyos-sans-sc
+        anthropic-serif-cjk
         recursive
         jetbrains-sans
         jetbrains-mono
@@ -96,12 +97,6 @@ in
                 <family>${monospaceCjk}</family>
               </accept>
             </alias>
-            <alias binding="strong">
-              <family>Recursive Sans Casual Static</family>
-              <accept>
-                <family>${uiCjk}</family>
-              </accept>
-            </alias>
           </fontconfig>
         '';
       };
@@ -116,8 +111,7 @@ in
           "Symbols Nerd Font"
         ];
         serif = [
-          "Recursive Sans Casual Static"
-          uiCjk
+          "Anthropic Serif Web Text"
           "Symbols Nerd Font"
         ];
       };
