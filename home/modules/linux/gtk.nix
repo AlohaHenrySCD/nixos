@@ -9,7 +9,7 @@ let
     gtk-im-module = "fcitx";
     gtk-cursor-blink = true;
     gtk-cursor-blink-time = 500;
-    gtk-decoration-layout = "icon:minimize,maximize,close";
+    gtk-decoration-layout = "icon:";
     gtk-enable-animations = true;
     gtk-primary-button-warps-slider = true;
     gtk-sound-theme-name = "ocean";
@@ -48,4 +48,7 @@ in
 
   # 覆盖历史上 KDE 写入的静态 gtk.css，由 Home Manager 接管 GTK 4 主题导入。
   xdg.configFile."gtk-4.0/gtk.css".force = true;
+
+  # libadwaita / GTK4 在 Wayland 下也会从 dconf 读取窗口按钮布局。
+  dconf.settings."org/gnome/desktop/wm/preferences".button-layout = "icon:";
 }
