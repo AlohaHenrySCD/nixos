@@ -1,7 +1,9 @@
 {
   config,
+  constants,
   lib,
   pkgs,
+  theme,
   ...
 }:
 let
@@ -24,21 +26,16 @@ let
       hash = "sha256-Pj+HusIxpnMdNwWbOBZwgeebYzToMl2T3Kv6V9+Ng3Q=";
     };
 
-    "themes/Everforest/theme.css" = pkgs.concatText "obsidian-everforest.css" [
-      (pkgs.fetchurl {
-        url = "https://raw.githubusercontent.com/0xglitchbyte/obsidian_everforest/0b125d77156e1965e0b9489caccece65034582fb/obsidian.css";
-        hash = "sha256-Wc0isaAFy2pkkX5Y/+yuyiXLWHGrh5f8qEvagdPdr0U=";
-      })
-      (pkgs.writeText "everforest-heading.css" (builtins.readFile ../../obsidian-everforest-heading.css))
-    ];
-    # Upstream provides a legacy stylesheet without a theme manifest.
+    # 保留两个库在 appearance.json 中选用的名称，CSS 的 @色名@ 由系统色板展开。
+    "themes/Everforest/theme.css" = pkgs.writeText "obsidian-everforest.css" (
+      theme.render ./obsidian-everforest.css
+    );
     "themes/Everforest/manifest.json" = pkgs.writeText "obsidian-everforest-manifest.json" (
       builtins.toJSON {
         name = "Everforest";
-        version = "0.0.0+0b125d7";
-        minAppVersion = "1.0.0";
-        author = "0xglitchbyte";
-        authorUrl = "https://github.com/0xglitchbyte";
+        version = "1.0.0";
+        minAppVersion = "1.16.0";
+        author = "${constants.gitName} (local)";
       }
     );
   };
@@ -54,8 +51,7 @@ in
       lib.concatMap (
         vault:
         lib.mapAttrsToList (
-          name: source:
-          "run install -Dm644 ${source} ${lib.escapeShellArg "${vault}/.obsidian/${name}"}"
+          name: source: "run install -Dm644 ${source} ${lib.escapeShellArg "${vault}/.obsidian/${name}"}"
         ) obsidianVaultFiles
       ) obsidianVaults
     )

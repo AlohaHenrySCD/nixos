@@ -1,0 +1,350 @@
+/* Everforest · 森林专著 */
+.theme-dark {
+  --font-text-theme: "Anthropic Serif Web Text", "HarmonyOS Sans SC", serif;
+  --font-interface-theme: "UbuntuSans Nerd Font Propo", "HarmonyOS Sans SC", sans-serif;
+  --font-monospace-theme: "UbuntuSansMono Nerd Font Mono", "HarmonyOS Sans SC", monospace;
+
+  --color-base-00: @bg0@;
+  --color-base-05: @bg_dim@;
+  --color-base-10: @bg1@;
+  --color-base-20: @bg_dim@;
+  --color-base-25: @bg1@;
+  --color-base-30: @bg2@;
+  --color-base-35: @bg3@;
+  --color-base-40: @bg5@;
+  --color-base-50: @grey1@;
+  --color-base-60: @grey2@;
+  --color-base-70: @grey2@;
+  --color-base-100: @fg@;
+  --color-red-rgb: 230, 126, 128;
+  --color-orange-rgb: 230, 152, 117;
+  --color-yellow-rgb: 219, 188, 127;
+  --color-green-rgb: 167, 192, 128;
+  --color-cyan-rgb: 131, 192, 146;
+  --color-blue-rgb: 127, 187, 179;
+  --color-purple-rgb: 214, 153, 182;
+  --color-pink-rgb: 214, 153, 182;
+  --color-red: @red@;
+  --color-orange: @orange@;
+  --color-yellow: @yellow@;
+  --color-green: @green@;
+  --color-cyan: @aqua@;
+  --color-blue: @blue@;
+  --color-purple: @purple@;
+  --color-pink: @purple@;
+  /* 同步 --accent-h/s/l 到 @green@（#a7c080），避免外观设置色块和 --color-accent-hsl 泄漏默认紫色。 */
+  --accent-h: 83;
+  --accent-s: 34%;
+  --accent-l: 63%;
+  --color-accent: @green@;
+  --color-accent-1: @aqua@;
+  --color-accent-2: @yellow@;
+
+  --background-primary: @bg0@;
+  --background-primary-alt: @bg1@;
+  --background-secondary: @bg_dim@;
+  --background-secondary-alt: @bg_dim@;
+  --background-modifier-hover: color-mix(in oklch, @grey2@ 10%, transparent);
+  --background-modifier-border-focus: @green@;
+  --interactive-normal: @bg1@;
+  --interactive-hover: @bg2@;
+  --interactive-accent: @green@;
+  --interactive-accent-hover: @aqua@;
+  --text-on-accent: @bg_dim@;
+  --text-on-accent-inverted: @fg@;
+  --text-accent: @green@;
+  --text-accent-hover: @aqua@;
+  --text-selection: color-mix(in oklch, @green@ 25%, transparent);
+  --text-highlight-bg: @bg_yellow@;
+  --caret-color: @green@;
+
+  /* 工作区。标签、侧栏和弹窗共用原生的界面字体和交互状态。 */
+  --divider-width: 1px;
+  --divider-color: @bg2@;
+  --divider-color-hover: @green@;
+  --nav-item-color-active: @green@;
+  --nav-item-background-active: @bg_green@;
+  --nav-item-radius: 4px;
+  --nav-indentation-guide-color: @bg2@;
+  --tab-container-background: @bg_dim@;
+  --tab-background-active: @bg0@;
+  --tab-text-color-active: @fg@;
+  --tab-text-color-focused-active: @fg@;
+  --tab-divider-color: @bg2@;
+  --titlebar-background: @bg_dim@;
+  --titlebar-background-focused: @bg_dim@;
+  --status-bar-background: @bg0@;
+  --status-bar-text-color: @grey1@;
+  --status-bar-border-width: 0;
+  --modal-sidebar-background: @bg_dim@;
+  --modal-border-color: @bg3@;
+  --prompt-background: @bg0@;
+  --prompt-border-color: @bg3@;
+  --suggestion-background: @bg0@;
+  --search-result-background: @bg1@;
+  --scrollbar-thumb-bg: @bg3@;
+  --scrollbar-active-thumb-bg: @bg5@;
+
+  /* 沿用 Obsidian 的 16px 正文默认值，允许外观设置和缩放继续调整字号。 */
+  --file-line-width: 42em;
+  --p-spacing: 0.9rem;
+  --heading-spacing: 1.4rem;
+  --inline-title-color: @fg@;
+  --inline-title-size: 1.9em;
+  --inline-title-weight: 400;
+  --inline-title-margin-bottom: 0.35em;
+  --h1-color: @green@;
+  --h2-color: @yellow@;
+  --h3-color: @fg@;
+  --h4-color: @fg@;
+  --h5-color: @fg@;
+  --h6-color: @fg@;
+  --h1-size: 1.48em;
+  --h2-size: 1.26em;
+  --h3-size: 1.1em;
+  --h4-size: 1.05em;
+  --h5-size: 1em;
+  --h6-size: 0.95em;
+  --h1-weight: 400;
+  --h2-weight: 400;
+  --h3-weight: 400;
+  --h4-weight: 400;
+  --h5-weight: 400;
+  --h6-weight: 400;
+  --h1-line-height: 1.35;
+  --h2-line-height: 1.35;
+  --h3-line-height: 1.35;
+  --h1-letter-spacing: 0.025em;
+  --h2-letter-spacing: 0.04em;
+  --h3-letter-spacing: 0.055em;
+  --h4-letter-spacing: 0.06em;
+  --h5-letter-spacing: 0.075em;
+  --h6-letter-spacing: 0.09em;
+  --hr-color: @bg3@;
+  --hr-thickness: 1px;
+
+  --link-color: @green@;
+  --link-external-color: @aqua@;
+  --link-external-color-hover: @yellow@;
+  --link-unresolved-color: @grey2@;
+  --link-unresolved-decoration-style: dashed;
+  --link-decoration-thickness: 1px;
+  --tag-color: @green@;
+  --tag-color-hover: @aqua@;
+  --tag-background: @bg1@;
+  --tag-background-hover: @bg_green@;
+  --tag-radius: 3px;
+  --tag-size: var(--font-ui-small);
+  --tag-padding-x: 0.5em;
+  --tag-padding-y: 0.08em;
+  --list-marker-color: @green@;
+  --list-spacing: 0.15em;
+  --indentation-guide-color: @bg2@;
+  --indentation-guide-color-active: @bg5@;
+  --checkbox-radius: 3px;
+  --checkbox-border-color: @grey1@;
+  --checkbox-border-color-hover: @green@;
+  --checkbox-marker-color: @bg_dim@;
+  --checklist-done-color: @grey1@;
+
+  --blockquote-font-style: normal;
+  --blockquote-style: normal;
+  --blockquote-background-color: @bg1@;
+  --blockquote-border-color: @green@;
+  --blockquote-border-thickness: 2px;
+  --blockquote-color: @fg@;
+  --embed-border-start: 1px solid @bg5@;
+  --embed-padding: 0 0 0 1em;
+  --metadata-padding: 0.25em 0;
+  --metadata-label-font-size: var(--font-ui-small);
+  --metadata-input-font-size: var(--font-ui-small);
+  --metadata-label-width: 8em;
+  --metadata-property-background-hover: @bg1@;
+  --metadata-property-box-shadow-hover: none;
+
+  /* 原生别名（如 caution、danger）分别复用 warning、error。 */
+  --callout-default: @yellow@;
+  --callout-info: @blue@;
+  --callout-todo: @blue@;
+  --callout-tip: @aqua@;
+  --callout-summary: @aqua@;
+  --callout-success: @green@;
+  --callout-important: @orange@;
+  --callout-question: @yellow@;
+  --callout-warning: @orange@;
+  --callout-error: @red@;
+  --callout-fail: @red@;
+  --callout-bug: @red@;
+  --callout-example: @purple@;
+  --callout-quote: @grey2@;
+  --callout-padding: 0 0.9em;
+  --callout-content-indent: 0;
+  --callout-border-width: 0;
+  --callout-radius: 0;
+  --callout-blend-mode: normal;
+  --callout-title-size: var(--font-ui-small);
+  --callout-title-weight: 400;
+
+  /* 等宽字体的小写字母略矮。块内的 code 会由原生规则切回 --code-size。 */
+  --code-inline-size: 1.01em;
+  --code-inline-background: @bg1@;
+  --code-inline-padding-y: 0.03em;
+  --code-size: 0.91em;
+  --code-background: @bg_dim@;
+  --code-padding-x: 1em;
+  --code-padding-y: 0.85em;
+  --code-radius: 5px;
+  --code-comment: @grey2@;
+  --code-function: @blue@;
+  --code-keyword: @green@;
+  --code-operator: @fg@;
+  --code-property: @aqua@;
+  --code-string: @yellow@;
+  --code-value: @yellow@;
+
+  --graph-line: @bg5@;
+  --graph-node: @grey2@;
+  --graph-node-focused: @green@;
+  --graph-node-tag: @aqua@;
+  --graph-node-attachment: @yellow@;
+  --canvas-background: @bg_dim@;
+  --canvas-dot-pattern: @bg3@;
+  --canvas-card-label-color: @grey2@;
+  --bases-table-header-background: @bg1@;
+  --bases-table-header-color: @green@;
+  --bases-table-summary-background: @bg1@;
+  --bases-table-border-color: @bg2@;
+  --bases-table-row-background-hover: @bg1@;
+  --bases-table-cell-background-selected: @bg_green@;
+  --bases-cards-background: @bg1@;
+  --bases-kanban-column-background: @bg_dim@;
+  --font-mermaid: var(--font-interface);
+  --mermaid-line-color: @grey2@;
+  --mermaid-surface: @bg1@;
+  --mermaid-surface-alt: @bg2@;
+  --mermaid-border-color: @bg5@;
+  --mermaid-accent: @green@;
+}
+
+/* Anthropic Serif 只有 Regular。Live Preview 的 .cm-strong 会自行累加
+   --bold-modifier，.cm-em 直接指定 italic，因此两种视图都需处理。 */
+.theme-dark :is(.markdown-rendered, .markdown-source-view, .inline-title) {
+  font-synthesis: none;
+  --line-height-normal: 1.75;
+  --bold-modifier: 0;
+  --bold-weight: 400;
+  --bold-color: oklch(from @fg@ calc(l + 0.045) c h);
+  --italic-color: @yellow@;
+}
+
+.theme-dark :is(.markdown-rendered strong, .markdown-source-view .cm-strong) {
+  font-weight: 400;
+  background-image: linear-gradient(transparent 62%, @bg_green@ 62% 94%, transparent 94%);
+}
+
+.theme-dark :is(.markdown-rendered em, .markdown-source-view .cm-em) {
+  font-style: normal;
+}
+
+.theme-dark .inline-title:not([data-level]) {
+  letter-spacing: 0.03em;
+}
+
+.theme-dark :is(.markdown-rendered h1, .is-live-preview .HyperMD-header-1) {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid @bg5@;
+}
+
+.theme-dark :is(.markdown-rendered a, .cm-underline) {
+  text-underline-offset: 0.2em;
+}
+
+.theme-dark :is(a.tag, .cm-hashtag, .callout-title) {
+  font-family: var(--font-interface);
+}
+
+.theme-dark .markdown-rendered blockquote {
+  padding: 0.55em 1em;
+}
+
+.theme-dark .callout {
+  background-color: transparent;
+  border-inline-start: 2px solid var(--callout-color);
+}
+
+.theme-dark .callout-content > :first-child {
+  margin-block-start: 0.25em;
+}
+
+/* 三线表只作用于笔记中的表格。保留编辑器的选区、拖动手柄和 Bases 网格。 */
+.theme-dark :is(.markdown-rendered, .cm-table-widget) table {
+  --table-border-width: 0px;
+  --table-column-first-border-width: 0px;
+  --table-column-last-border-width: 0px;
+  --table-header-border-width: 1px;
+  --table-row-last-border-width: 1px;
+  --table-border-color: @green@;
+  --table-header-border-color: @green@;
+  --table-header-color: @green@;
+  --table-header-font: var(--font-interface);
+  --table-header-size: var(--font-ui-small);
+  --table-header-weight: 400;
+  --table-line-height: 1.55;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-dark .cm-table-widget .table-wrapper {
+  min-width: 100%;
+}
+
+.theme-dark :is(.markdown-rendered, .cm-table-widget) thead tr > th {
+  border-bottom: 1px solid @bg5@;
+}
+
+.theme-dark :is(.markdown-rendered, .markdown-source-view) mjx-container {
+  color: var(--text-normal);
+}
+
+.theme-dark .math-block mjx-container {
+  overflow-x: auto;
+}
+
+/* PDF 的纸面是浅色。保留正体层级，去掉深色底和浅色墨迹。 */
+@media print {
+  body.theme-dark {
+    color-scheme: light;
+    background: transparent;
+  }
+
+  .theme-dark .print .markdown-rendered {
+    color: @bg_dim@;
+    background: transparent;
+    --table-text-color: @bg_dim@;
+    --code-background: transparent;
+    --code-inline-background: transparent;
+    --blockquote-background-color: transparent;
+    --tag-background: transparent;
+  }
+
+  .theme-dark .print .markdown-rendered :is(
+    .inline-title, h1, h2, h3, h4, h5, h6, strong, em, a, blockquote,
+    code, .token, .callout-title, .callout-icon .svg-icon, th, mjx-container
+  ) {
+    color: @bg_dim@;
+    background-image: none;
+  }
+
+  .theme-dark .print .markdown-rendered :is(strong, em) {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  .theme-dark .print .markdown-rendered :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+
+  .theme-dark .print .markdown-rendered :is(tr, pre, blockquote, .callout) {
+    break-inside: avoid;
+  }
+}
