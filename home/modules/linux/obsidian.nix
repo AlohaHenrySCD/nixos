@@ -42,15 +42,22 @@ let
       }
     );
   };
+  obsidianVaults = [
+    "${config.home.homeDirectory}/Documents/obsidian"
+    "${config.home.homeDirectory}/school"
+  ];
 in
 {
   # Obsidian 会在笔记库中更新插件和主题，激活时复制为用户可写的文件。
   home.activation.obsidianVaultFiles = lib.hm.dag.entryAfter [ "linkGeneration" ] (
     lib.concatStringsSep "\n" (
-      lib.mapAttrsToList (
-        name: source:
-        "run install -Dm644 ${source} ${lib.escapeShellArg "${config.home.homeDirectory}/Documents/obsidian/.obsidian/${name}"}"
-      ) obsidianVaultFiles
+      lib.concatMap (
+        vault:
+        lib.mapAttrsToList (
+          name: source:
+          "run install -Dm644 ${source} ${lib.escapeShellArg "${vault}/.obsidian/${name}"}"
+        ) obsidianVaultFiles
+      ) obsidianVaults
     )
   );
 }
