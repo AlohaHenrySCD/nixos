@@ -33,6 +33,11 @@
             command = "${pkgs.systemd}/bin/reboot";
             options = [ "NOPASSWD" ];
           }
+          # 本地 AI/脚本免密执行 rebuild，避免将 sudo 密码明文落盘；配合 /etc/nixos 可写使用，权限等价于可提权。
+          {
+            command = "/run/current-system/sw/bin/nixos-rebuild";
+            options = [ "NOPASSWD" ];
+          }
         ];
         groups = [ "wheel" ];
       }
