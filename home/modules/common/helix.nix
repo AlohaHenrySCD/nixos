@@ -8,6 +8,8 @@ let
   commonKeys = {
     "*" = "search_selection";
     "A-*" = "search_selection_detect_word_boundaries";
+    "A-k" = "goto_next_paragraph";
+    "A-l" = "goto_prev_paragraph";
     h = "collapse_selection";
     "A-h" = "flip_selections";
     x = "select_line_below";

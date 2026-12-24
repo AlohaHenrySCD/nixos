@@ -44,7 +44,7 @@ In select mode, movements extend the selection. `f/F/t/T` wait for a target char
 | `g → .` | Go to last modification |
 | `g → w` | Jump to a two-character label |
 | `Alt+b`; `Alt+e` | Move to beginning / end of the parent node |
-| `[ → p`; `] → p` | Go to previous / next paragraph |
+| `[ → p` / `Alt+l`; `] → p` / `Alt+k` | Go to previous / next paragraph |
 | `Ctrl+o`; `Ctrl+i` / `Tab` | Jump backward / forward on jumplist |
 | `Ctrl+s` | Save current selection to jumplist |
 
