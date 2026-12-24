@@ -1,9 +1,9 @@
 { pkgs }:
 let
-  ui = "JetBrains Sans";
-  uiCjk = "LXGW WenKai GB Screen";
-  monospace = "JetBrainsMonoNL Nerd Font Mono";
-  monospaceCjk = "LXGW Neo XiHei";
+  ui = "UbuntuSans Nerd Font Propo";
+  uiCjk = "HarmonyOS Sans SC";
+  monospace = "UbuntuSansMono Nerd Font Mono";
+  monospaceCjk = "HarmonyOS Sans SC";
   icons = "JetBrainsMono Nerd Font Propo";
   cursor = {
     name = "everforest-cursors";
@@ -59,9 +59,16 @@ in
         lxgw-wenkai
         lxgw-wenkai-gb-screen
         lxgw-neoxihei
+        harmonyos-sans-sc
+        ibm-plex-sans-sc
+        recursive
+        recursive-mono-custom
         jetbrains-sans
         jetbrains-mono
         nerd-fonts.jetbrains-mono
+        nerd-fonts.recursive-mono
+        nerd-fonts.ubuntu-sans
+        nerd-fonts.symbols-only
         nerd-fonts.fira-code
         nerd-fonts.caskaydia-cove
         noto-fonts
@@ -91,6 +98,12 @@ in
                 <family>${monospaceCjk}</family>
               </accept>
             </alias>
+            <alias binding="strong">
+              <family>Recursive Sans Casual Static</family>
+              <accept>
+                <family>${uiCjk}</family>
+              </accept>
+            </alias>
           </fontconfig>
         '';
       };
@@ -105,7 +118,7 @@ in
           "Symbols Nerd Font"
         ];
         serif = [
-          "Noto Serif"
+          "Recursive Sans Casual Static"
           uiCjk
           "Symbols Nerd Font"
         ];
@@ -114,7 +127,7 @@ in
 
     gtk = {
       name = ui;
-      package = pkgs.jetbrains-sans;
+      package = pkgs.nerd-fonts.ubuntu-sans;
     };
     gtkDpi = 196608;
 
@@ -141,14 +154,14 @@ in
 
     kitty = {
       font_family = monospace;
-      font_size = 13;
+      font_size = 12;
     };
 
     fcitx = "${monospaceCjk} 11";
 
     waybar = rec {
       family = ''"${ui}", "${uiCjk}", "${icons}", sans-serif'';
-      textSize = 16;
+      textSize = 15;
       weight = 600;
       iconFamily = icons;
       iconSize = textSize;

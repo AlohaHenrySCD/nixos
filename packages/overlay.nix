@@ -5,8 +5,11 @@ let
 in
 {
   ecdict-stardict = callPackage ./ecdict-stardict.nix { };
+  harmonyos-sans-sc = callPackage ./harmonyos-sans-sc.nix { };
+  ibm-plex-sans-sc = callPackage ./ibm-plex-sans-sc.nix { };
   jetbrains-sans = callPackage ./jetbrains-sans.nix { };
   lxgw-wenkai-gb-screen = callPackage ./lxgw-wenkai-gb-screen.nix { };
+  recursive-mono-custom = callPackage ./recursive-mono-custom.nix { };
 }
 // lib.optionalAttrs stdenv.hostPlatform.isLinux {
   pomotroid = callPackage ./pomotroid.nix { };

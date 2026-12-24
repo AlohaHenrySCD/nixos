@@ -35,6 +35,9 @@
       cursor_trail_start_threshold = 0;
       cursor_blink_interval = "0.5 ease-in-out";
 
+      # 禁用等宽字体自带的编程连字。
+      disable_ligatures = "always";
+
       scrollback_pager = lib.concatStringsSep " " [
         "${pkgs.fish}/bin/fish --no-config -c 'set -a PATH ~/.cargo/bin; if command -q ms;"
         "set pager ms -c ~/.config/mitos/scrollback.toml +;"
