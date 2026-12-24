@@ -14,13 +14,13 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
     # Update these pins deliberately; see hosts/asahi/kernel.nix.
-    nixpkgs-kernel.url = "github:nixos/nixpkgs/f9a75f41be3a74eab55d3a7679d34ad6cc0da977";
+    nixpkgs-kernel.url = "github:nixos/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
     home-manager = {
       url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixos-apple-silicon = {
-      url = "github:nix-community/nixos-apple-silicon/5de1c7ae865d645a3ebcc7d2ba5a13b9b50c0c16";
+      url = "github:nix-community/nixos-apple-silicon/8b7294c0160810bd70cc1e49f025a51ea133fe24";
       inputs.nixpkgs.follows = "nixpkgs-kernel";
     };
     nix-darwin = {
