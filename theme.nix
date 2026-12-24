@@ -60,9 +60,7 @@ in
         lxgw-wenkai-gb-screen
         lxgw-neoxihei
         harmonyos-sans-sc
-        ibm-plex-sans-sc
         recursive
-        recursive-mono-custom
         jetbrains-sans
         jetbrains-mono
         nerd-fonts.jetbrains-mono
