@@ -8,15 +8,16 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use anyhow::Result;
-use chrono::{Local, Timelike};
+use chrono::Local;
 use gtk4::gdk;
 use gtk4::gio::ApplicationFlags;
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{
     Align, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, CssProvider,
-    DrawingArea, DropDown, Entry, EventControllerKey, Label, Orientation, PropagationPhase,
-    ScrolledWindow, Separator, Stack, StringList, TextView, WrapMode,
+    DrawingArea, DropDown, Entry, EventControllerFocus, EventControllerKey,
+    EventControllerScroll, EventControllerScrollFlags, Image, Label, Orientation,
+    PropagationPhase, ScrolledWindow, Separator, Stack, StringList, TextView, WrapMode,
 };
 
 use crate::config::{AppPaths, Config, UiState};
@@ -24,12 +25,16 @@ use crate::ipc::{
     send_daemon_request_sync_timeout, try_send_ui_command, DaemonRequest, UiCommand,
 };
 use crate::logic::Tab;
-use crate::screentime::{format_duration_compact, DaySummary, ScreentimeDb, TimelineSegment};
+use crate::screentime::{
+    format_duration_compact, logical_day_bounds, logical_today, DaySummary, ScreentimeDb,
+    TimelineSegment,
+};
 use crate::trails::{
     previous_day_incomplete_focus, DailyFile, EventsFile, PoliciesFile, RoutinesFile,
 };
 
 pub const EVERFOREST_CSS: &str = r#"
+@define-color bg_dim #232a2e;
 @define-color bg #2d353b;
 @define-color bg_alt #343f44;
 @define-color bg2 #3d484d;
@@ -46,17 +51,36 @@ pub const EVERFOREST_CSS: &str = r#"
 @define-color red #e67e80;
 
 * {
-  font-family: "JetBrains Sans", "LXGW WenKai GB Screen", "JetBrainsMono Nerd Font Propo", sans-serif;
+  font-family: "UbuntuSans Nerd Font Propo", "HarmonyOS Sans SC", "JetBrainsMono Nerd Font Propo", sans-serif;
 }
 
 window.reminder-window {
   background-color: @bg;
   color: @fg;
+  font-size: 15px;
+}
+
+window.reminder-window.fullscreen-backdrop {
+  background-color: @bg_dim;
+}
+
+.backdrop-box {
+  background-color: transparent;
+}
+
+window.reminder-window.fullscreen-backdrop .backdrop-box {
+  background-color: @bg_dim;
 }
 
 .root-box {
   background-color: @bg;
   padding: 14px 16px 14px 16px;
+}
+
+.root-box.fullscreen-panel {
+  border: 1px solid alpha(@border, 0.45);
+  border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
 }
 
 .tab-bar {
@@ -71,11 +95,11 @@ button.tab-btn {
   color: @muted;
   border: none;
   border-radius: 7px;
-  padding: 6px 14px;
-  font-size: 13px;
+  padding: 7px 16px;
+  font-size: 15px;
   font-weight: 600;
   box-shadow: none;
-  min-height: 28px;
+  min-height: 32px;
 }
 
 button.tab-btn:hover {
@@ -90,7 +114,7 @@ button.tab-btn.active {
 
 .header-meta {
   color: @muted;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   padding-right: 6px;
 }
@@ -99,14 +123,14 @@ button.tab-btn.active {
   background-color: @bg_alt;
   border: 1px solid alpha(@border, 0.28);
   border-radius: 10px;
-  padding: 12px 14px;
+  padding: 13px 15px;
 }
 
 .section-header-btn {
   background: transparent;
   border: none;
   box-shadow: none;
-  padding: 2px 2px;
+  padding: 3px 4px;
   color: @fg;
 }
 
@@ -117,26 +141,34 @@ button.tab-btn.active {
 
 .section-title {
   color: @fg;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
 }
 
 .section-badge {
   color: @muted;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .section-chevron {
   color: @aqua;
-  font-size: 12px;
+  -gtk-icon-size: 22px;
+  min-width: 22px;
+  min-height: 22px;
+}
+
+.tree-branch {
+  font-family: "JetBrainsMono Nerd Font Propo", monospace;
+  color: @muted;
+  font-size: 18px;
   font-weight: 700;
-  min-width: 14px;
+  margin-right: 2px;
 }
 
 .subsection-title {
   color: @aqua;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   margin-top: 6px;
   margin-bottom: 2px;
@@ -148,18 +180,18 @@ button.tab-btn.active {
 
 .hero-time {
   color: @green;
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 700;
 }
 
 .muted-label {
   color: @muted;
-  font-size: 12px;
+  font-size: 13.5px;
 }
 
 .empty-hint {
   color: @muted;
-  font-size: 12px;
+  font-size: 14px;
   padding: 6px 2px;
 }
 
@@ -167,9 +199,9 @@ button.tab-btn.active {
   background-color: @bg2;
   border: 1px solid alpha(@border, 0.35);
   border-radius: 7px;
-  padding: 6px 10px;
+  padding: 7px 11px;
   color: @muted;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .freeze-banner.active {
@@ -179,11 +211,11 @@ button.tab-btn.active {
 
 .prune-hint {
   color: @yellow;
-  font-size: 12px;
+  font-size: 13.5px;
 }
 
 .item-row {
-  padding: 3px 2px;
+  padding: 4px 3px;
   border-radius: 6px;
 }
 
@@ -196,7 +228,7 @@ button.tab-btn.active {
 }
 
 .policy-row {
-  padding: 2px 2px;
+  padding: 3px 2px;
   border-radius: 5px;
 }
 
@@ -206,23 +238,24 @@ button.tab-btn.active {
 
 .policy-section-title {
   color: @blue;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
-  margin-top: 6px;
-  margin-bottom: 2px;
+  margin-top: 8px;
+  margin-bottom: 3px;
 }
 
 checkbutton {
   color: @fg;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 checkbutton check {
   background-color: @bg_deep;
-  border: 1px solid alpha(@border, 0.7);
-  border-radius: 4px;
-  min-width: 15px;
-  min-height: 15px;
+  border: 1px solid alpha(@border, 0.75);
+  border-radius: 5px;
+  min-width: 20px;
+  min-height: 20px;
+  -gtk-icon-size: 16px;
 }
 
 checkbutton check:checked {
@@ -236,20 +269,78 @@ entry, textview {
   color: @fg;
   border: 1px solid alpha(@border, 0.45);
   border-radius: 7px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 entry {
-  padding: 5px 10px;
-  min-height: 30px;
+  padding: 6px 10px;
+  min-height: 34px;
 }
 
 entry:focus-within, textview:focus-within {
   border-color: @green;
 }
 
+entry.inline-edit {
+  background-color: alpha(@bg_deep, 0.72);
+  border: 1px solid alpha(@border, 0.32);
+  border-radius: 6px;
+  padding: 3px 9px;
+  min-height: 30px;
+  font-size: 15px;
+}
+
+entry.inline-edit:hover {
+  border-color: alpha(@border, 0.6);
+}
+
+entry.inline-edit:focus-within {
+  background-color: @bg_deep;
+  border-color: @green;
+}
+
+entry.inline-heading-edit {
+  background-color: alpha(@bg_deep, 0.55);
+  color: @blue;
+  border: 1px solid alpha(@blue, 0.35);
+  border-radius: 6px;
+  padding: 3px 9px;
+  min-height: 32px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+entry.inline-heading-edit:focus-within {
+  background-color: @bg_deep;
+  border-color: @blue;
+}
+
+textview.inline-record-edit {
+  background-color: alpha(@bg_deep, 0.72);
+  border: 1px solid alpha(@border, 0.35);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 15px;
+}
+
+textview.inline-record-edit:focus-within {
+  background-color: @bg_deep;
+  border-color: @green;
+}
+
+entry.inline-time-edit {
+  background-color: alpha(@bg_deep, 0.65);
+  color: @blue;
+  border: 1px solid alpha(@blue, 0.35);
+  border-radius: 6px;
+  padding: 2px 6px;
+  min-height: 28px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
 textview {
-  padding: 8px 10px;
+  padding: 9px 11px;
 }
 
 textview text {
@@ -262,9 +353,9 @@ dropdown > button {
   color: @fg;
   border: 1px solid alpha(@border, 0.45);
   border-radius: 7px;
-  padding: 4px 8px;
+  padding: 5px 10px;
   box-shadow: none;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 button.action-btn {
@@ -272,11 +363,11 @@ button.action-btn {
   color: @fg;
   border: 1px solid alpha(@border, 0.45);
   border-radius: 7px;
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 5px 12px;
+  font-size: 14px;
   font-weight: 600;
   box-shadow: none;
-  min-height: 26px;
+  min-height: 30px;
 }
 
 button.action-btn:hover {
@@ -289,27 +380,46 @@ button.primary-btn {
   color: @bg;
   border: none;
   border-radius: 8px;
-  padding: 7px 18px;
-  font-size: 13px;
+  padding: 8px 20px;
+  font-size: 15px;
   font-weight: 700;
   box-shadow: none;
-  min-height: 32px;
+  min-height: 36px;
 }
 
 button.primary-btn:hover {
   background-color: @aqua;
 }
 
+button.icon-subtle-btn {
+  background: transparent;
+  color: @muted;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 15px;
+  -gtk-icon-size: 18px;
+  box-shadow: none;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+button.icon-subtle-btn:hover {
+  color: @aqua;
+  background-color: alpha(@aqua, 0.14);
+}
+
 button.icon-danger-btn {
   background: transparent;
   color: @muted;
   border: none;
-  border-radius: 5px;
-  padding: 2px 6px;
-  font-size: 13px;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 15px;
+  -gtk-icon-size: 18px;
   box-shadow: none;
-  min-width: 24px;
-  min-height: 24px;
+  min-width: 32px;
+  min-height: 32px;
 }
 
 button.icon-danger-btn:hover {
@@ -317,16 +427,40 @@ button.icon-danger-btn:hover {
   background-color: alpha(@red, 0.14);
 }
 
+button.edit-mode-btn {
+  background-color: @bg_alt;
+  color: @muted;
+  border: 1px solid alpha(@border, 0.35);
+  border-radius: 7px;
+  padding: 4px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  -gtk-icon-size: 16px;
+  box-shadow: none;
+  min-height: 30px;
+}
+
+button.edit-mode-btn:hover {
+  color: @fg;
+  border-color: @aqua;
+}
+
+button.edit-mode-btn.active {
+  background-color: alpha(@yellow, 0.18);
+  color: @yellow;
+  border-color: alpha(@yellow, 0.55);
+}
+
 button.pool-add-btn {
   background-color: alpha(@aqua, 0.16);
   color: @aqua;
   border: 1px solid alpha(@aqua, 0.4);
   border-radius: 6px;
-  padding: 2px 8px;
-  font-size: 11px;
+  padding: 3px 10px;
+  font-size: 13.5px;
   font-weight: 700;
   box-shadow: none;
-  min-height: 22px;
+  min-height: 28px;
 }
 
 button.pool-add-btn:hover {
@@ -335,36 +469,36 @@ button.pool-add-btn:hover {
 }
 
 .legend-row {
-  padding: 2px 2px;
+  padding: 3px 2px;
 }
 
 .legend-name {
   color: @fg;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .legend-dur {
   color: @muted;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .record-card {
   background-color: @bg2;
   border: 1px solid alpha(@border, 0.22);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 9px 12px;
 }
 
 .record-time {
   color: @blue;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .record-text {
   color: @fg;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .subtle-sep {
@@ -431,20 +565,26 @@ struct SharedUi {
     config: Config,
     ui_state: UiState,
     active_tab: Tab,
+    edit_mode: bool,
     summary: DaySummary,
     bucket_colors: HashMap<String, (f64, f64, f64)>,
     prune_notice: Option<String>,
     record_notice: Option<String>,
     st_db: Option<ScreentimeDb>,
+    plan_flushes: Vec<Rc<dyn Fn()>>,
+    check_flushes: Vec<Rc<dyn Fn()>>,
+    record_flushes: Vec<Rc<dyn Fn()>>,
 }
 
 struct UiWidgets {
     window: ApplicationWindow,
+    root_panel: GtkBox,
     stack: Stack,
     tab_plan_btn: Button,
     tab_check_btn: Button,
     tab_record_btn: Button,
     header_meta: Label,
+    edit_mode_btn: Button,
 
     // Plan tab
     plan_focus_list: GtkBox,
@@ -453,24 +593,24 @@ struct UiWidgets {
     plan_section_names: Rc<RefCell<Vec<String>>>,
 
     // Check tab
-    st_chevron: Label,
+    st_chevron: Image,
     st_badge: Label,
     st_body: GtkBox,
     st_total_label: Label,
     st_timeline: DrawingArea,
     st_legend_list: GtkBox,
 
-    tasks_chevron: Label,
+    tasks_chevron: Image,
     tasks_badge: Label,
     tasks_body: GtkBox,
     tasks_list: GtkBox,
 
-    routines_chevron: Label,
+    routines_chevron: Image,
     routines_badge: Label,
     routines_body: GtkBox,
     routines_list: GtkBox,
 
-    policies_chevron: Label,
+    policies_chevron: Image,
     policies_badge: Label,
     policies_body: GtkBox,
     policies_freeze_label: Label,
@@ -499,11 +639,40 @@ pub fn validate_css() -> Result<Vec<String>> {
     Ok(out)
 }
 
-pub fn run_ui(paths: AppPaths, config: Config, initial_tab: Tab) -> Result<()> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenMode {
+    Focus,
+    ToggleAny,
+    ToggleSameTab,
+}
+
+pub fn run_ui(
+    paths: AppPaths,
+    config: Config,
+    initial_tab: Tab,
+    mode: OpenMode,
+    initial_fullscreen: bool,
+) -> Result<()> {
     paths.ensure_dirs()?;
 
-    // 单实例：若已有窗口在监听，直接切换 Tab 并聚焦后退出
-    if try_send_ui_command(&paths.ui_sock, &UiCommand::Open { tab: initial_tab }) {
+    // 单实例：若已有窗口在监听，按模式切换 Tab / 聚焦 / 收回关闭后退出
+    let cmd = match mode {
+        OpenMode::Focus => UiCommand::Open {
+            tab: initial_tab,
+            fullscreen: initial_fullscreen,
+        },
+        OpenMode::ToggleAny => UiCommand::Toggle {
+            tab: initial_tab,
+            close_any_tab: true,
+            fullscreen: initial_fullscreen,
+        },
+        OpenMode::ToggleSameTab => UiCommand::Toggle {
+            tab: initial_tab,
+            close_any_tab: false,
+            fullscreen: initial_fullscreen,
+        },
+    };
+    if try_send_ui_command(&paths.ui_sock, &cmd) {
         return Ok(());
     }
 
@@ -548,17 +717,23 @@ pub fn run_ui(paths: AppPaths, config: Config, initial_tab: Tab) -> Result<()> {
         paths,
         config,
         active_tab: initial_tab,
+        edit_mode: false,
         summary: DaySummary::default(),
         bucket_colors: HashMap::new(),
         prune_notice: None,
         record_notice: None,
         st_db,
+        plan_flushes: Vec::new(),
+        check_flushes: Vec::new(),
+        record_flushes: Vec::new(),
     }));
 
     app.connect_activate(move |app| {
         load_css();
         let widgets = build_window(app, state.clone());
-        apply_tab(&state, &widgets, state.borrow().active_tab);
+        let init_tab = state.borrow().active_tab;
+        apply_tab(&state, &widgets, init_tab);
+        apply_presentation_mode(&widgets, initial_fullscreen);
         refresh_all(&state, &widgets);
         widgets.window.present();
 
@@ -569,12 +744,31 @@ pub fn run_ui(paths: AppPaths, config: Config, initial_tab: Tab) -> Result<()> {
             glib::timeout_add_local(Duration::from_millis(120), move || {
                 while let Ok(cmd) = rx.try_recv() {
                     match cmd {
-                        UiCommand::Open { tab } => {
+                        UiCommand::Open { tab, fullscreen } => {
+                            flush_inline_edits(&st_c);
                             apply_tab(&st_c, &w_c, tab);
+                            apply_presentation_mode(&w_c, fullscreen);
+                            refresh_all(&st_c, &w_c);
+                            w_c.window.present();
+                        }
+                        UiCommand::Toggle {
+                            tab,
+                            close_any_tab,
+                            fullscreen,
+                        } => {
+                            flush_inline_edits(&st_c);
+                            let cur_tab = st_c.borrow().active_tab;
+                            if close_any_tab || cur_tab == tab {
+                                w_c.window.close();
+                                return glib::ControlFlow::Break;
+                            }
+                            apply_tab(&st_c, &w_c, tab);
+                            apply_presentation_mode(&w_c, fullscreen);
                             refresh_all(&st_c, &w_c);
                             w_c.window.present();
                         }
                         UiCommand::Close => {
+                            flush_inline_edits(&st_c);
                             w_c.window.close();
                             return glib::ControlFlow::Break;
                         }
@@ -606,11 +800,13 @@ impl Clone for UiWidgets {
     fn clone(&self) -> Self {
         Self {
             window: self.window.clone(),
+            root_panel: self.root_panel.clone(),
             stack: self.stack.clone(),
             tab_plan_btn: self.tab_plan_btn.clone(),
             tab_check_btn: self.tab_check_btn.clone(),
             tab_record_btn: self.tab_record_btn.clone(),
             header_meta: self.header_meta.clone(),
+            edit_mode_btn: self.edit_mode_btn.clone(),
             plan_focus_list: self.plan_focus_list.clone(),
             plan_pool_list: self.plan_pool_list.clone(),
             plan_section_dropdown: self.plan_section_dropdown.clone(),
@@ -671,9 +867,15 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         .build();
     window.add_css_class("reminder-window");
 
+    let backdrop = GtkBox::new(Orientation::Vertical, 0);
+    backdrop.add_css_class("backdrop-box");
+    backdrop.set_hexpand(true);
+    backdrop.set_vexpand(true);
+
     let root = GtkBox::new(Orientation::Vertical, 12);
     root.add_css_class("root-box");
-    window.set_child(Some(&root));
+    backdrop.append(&root);
+    window.set_child(Some(&backdrop));
 
     // Top tab bar
     let tab_bar = GtkBox::new(Orientation::Horizontal, 6);
@@ -692,11 +894,17 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
     let header_meta = Label::new(None);
     header_meta.add_css_class("header-meta");
 
+    let edit_mode_btn = Button::new();
+    set_button_icon_label(&edit_mode_btn, "document-edit-symbolic", 16, "编辑");
+    edit_mode_btn.add_css_class("edit-mode-btn");
+    edit_mode_btn.set_tooltip_text(Some("切换全局编辑模式（Plan / Check / Record 均适用）"));
+
     tab_bar.append(&tab_plan_btn);
     tab_bar.append(&tab_check_btn);
     tab_bar.append(&tab_record_btn);
     tab_bar.append(&spacer);
     tab_bar.append(&header_meta);
+    tab_bar.append(&edit_mode_btn);
     root.append(&tab_bar);
 
     let stack = Stack::new();
@@ -748,11 +956,13 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
 
     let widgets = UiWidgets {
         window: window.clone(),
+        root_panel: root,
         stack,
         tab_plan_btn: tab_plan_btn.clone(),
         tab_check_btn: tab_check_btn.clone(),
         tab_record_btn: tab_record_btn.clone(),
         header_meta,
+        edit_mode_btn: edit_mode_btn.clone(),
         plan_focus_list,
         plan_pool_list,
         plan_section_dropdown,
@@ -786,6 +996,7 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         let st = state.clone();
         let w = widgets.clone();
         tab_plan_btn.connect_clicked(move |_| {
+            flush_inline_edits(&st);
             apply_tab(&st, &w, Tab::Plan);
             refresh_all(&st, &w);
         });
@@ -794,6 +1005,7 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         let st = state.clone();
         let w = widgets.clone();
         tab_check_btn.connect_clicked(move |_| {
+            flush_inline_edits(&st);
             apply_tab(&st, &w, Tab::Check);
             refresh_all(&st, &w);
         });
@@ -802,6 +1014,7 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         let st = state.clone();
         let w = widgets.clone();
         tab_record_btn.connect_clicked(move |_| {
+            flush_inline_edits(&st);
             apply_tab(&st, &w, Tab::Record);
             refresh_all(&st, &w);
         });
@@ -815,22 +1028,26 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         let w = widgets.clone();
         key_ctrl.connect_key_pressed(move |_, keyval, _keycode, modifiers| {
             if keyval == gdk::Key::Escape {
+                flush_inline_edits(&st);
                 w.window.close();
                 return glib::Propagation::Stop;
             }
             if modifiers.contains(gdk::ModifierType::ALT_MASK) {
                 match keyval {
                     gdk::Key::_1 => {
+                        flush_inline_edits(&st);
                         apply_tab(&st, &w, Tab::Plan);
                         refresh_all(&st, &w);
                         return glib::Propagation::Stop;
                     }
                     gdk::Key::_2 => {
+                        flush_inline_edits(&st);
                         apply_tab(&st, &w, Tab::Check);
                         refresh_all(&st, &w);
                         return glib::Propagation::Stop;
                     }
                     gdk::Key::_3 => {
+                        flush_inline_edits(&st);
                         apply_tab(&st, &w, Tab::Record);
                         refresh_all(&st, &w);
                         return glib::Propagation::Stop;
@@ -901,22 +1118,33 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         let st = state.clone();
         let w = widgets.clone();
         plan_done_btn.connect_clicked(move |_| {
-            let today = Local::now().date_naive().format("%Y-%m-%d").to_string();
             {
                 let mut s = st.borrow_mut();
                 let trails_dir = s.config.resolved_trails_dir();
+                let today_date = logical_today(s.config.day_start_hour());
+                let today = today_date.format("%Y-%m-%d").to_string();
                 let routines = RoutinesFile::load(&trails_dir)
                     .map(|r| r.items)
                     .unwrap_or_default();
-                let _ = DailyFile::load_or_create(
-                    &trails_dir,
-                    Local::now().date_naive(),
-                    &routines,
-                );
+                let _ = DailyFile::load_or_create(&trails_dir, today_date, &routines);
                 s.ui_state.planned_date = Some(today);
                 let _ = s.paths.save_ui_state(&s.ui_state);
             }
             apply_tab(&st, &w, Tab::Check);
+            refresh_all(&st, &w);
+        });
+    }
+
+    // Global edit mode toggle (top-right, applies to Plan / Check / Record)
+    {
+        let st = state.clone();
+        let w = widgets.clone();
+        edit_mode_btn.connect_clicked(move |_| {
+            flush_inline_edits(&st);
+            {
+                let mut s = st.borrow_mut();
+                s.edit_mode = !s.edit_mode;
+            }
             refresh_all(&st, &w);
         });
     }
@@ -1007,8 +1235,7 @@ fn build_plan_page() -> (
     Button,
     Button,
 ) {
-    let scroll = ScrolledWindow::new();
-    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    let scroll = make_fast_scrolled_window();
 
     let outer = GtkBox::new(Orientation::Vertical, 12);
     outer.set_margin_bottom(6);
@@ -1101,54 +1328,43 @@ fn build_check_page(
 ) -> (
     ScrolledWindow,
     Button,
-    Label,
+    Image,
     Label,
     GtkBox,
     Label,
     DrawingArea,
     GtkBox,
     Button,
-    Label,
-    Label,
-    GtkBox,
-    GtkBox,
-    Button,
-    Label,
+    Image,
     Label,
     GtkBox,
     GtkBox,
     Button,
+    Image,
     Label,
+    GtkBox,
+    GtkBox,
+    Button,
+    Image,
     Label,
     GtkBox,
     Label,
     Label,
     GtkBox,
 ) {
-    let scroll = ScrolledWindow::new();
-    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    let scroll = make_fast_scrolled_window();
 
     let outer = GtkBox::new(Orientation::Vertical, 10);
     outer.set_margin_bottom(6);
     scroll.set_child(Some(&outer));
 
-    // Card 1: 屏幕使用时间 (00:00 -> 24:00 全天时间轴)
+    // Card 1: 屏幕使用时间（收起时常驻 00:00 -> 24:00 当天长条，展开显示详细统计与图例）
     let (st_card, st_header_btn, st_chevron, st_badge, st_body) =
         make_collapsible_card("屏幕使用时间");
-    let st_total_row = GtkBox::new(Orientation::Horizontal, 8);
-    let st_total_label = Label::new(Some("0m"));
-    st_total_label.add_css_class("hero-time");
-    let st_total_hint = Label::new(Some("今日活跃时长 · 00:00 → 24:00"));
-    st_total_hint.add_css_class("muted-label");
-    st_total_hint.set_valign(Align::End);
-    st_total_hint.set_margin_bottom(4);
-    st_total_row.append(&st_total_label);
-    st_total_row.append(&st_total_hint);
-    st_body.append(&st_total_row);
 
     let st_timeline = DrawingArea::new();
     st_timeline.set_hexpand(true);
-    st_timeline.set_content_height(64);
+    st_timeline.set_content_height(72);
     st_timeline.set_has_tooltip(true);
     {
         let st_draw = state.clone();
@@ -1163,16 +1379,38 @@ fn build_check_page(
             if width <= 1.0 {
                 return false;
             }
-            if !(4.0..=42.0).contains(&(y as f64)) {
+            if !(4.0..=46.0).contains(&(y as f64)) {
                 return false;
             }
             let s = st_tip.borrow();
-            let text = timeline_tooltip_text(x as f64, width, &s.summary);
+            let text = timeline_tooltip_text(
+                x as f64,
+                width,
+                &s.summary,
+                s.config.day_start_hour(),
+            );
             tooltip.set_text(Some(&text));
             true
         });
     }
-    st_body.append(&st_timeline);
+    st_card.insert_child_after(&st_timeline, Some(&st_header_btn));
+
+    let st_total_row = GtkBox::new(Orientation::Horizontal, 8);
+    let st_total_label = Label::new(Some("0m"));
+    st_total_label.add_css_class("hero-time");
+    let start_h = state.borrow().config.day_start_hour();
+    let range_text = if start_h == 0 {
+        "今日活跃时长 · 00:00 → 24:00".to_string()
+    } else {
+        format!("今日活跃时长 · {start_h:02}:00 → 次日 {start_h:02}:00")
+    };
+    let st_total_hint = Label::new(Some(&range_text));
+    st_total_hint.add_css_class("muted-label");
+    st_total_hint.set_valign(Align::End);
+    st_total_hint.set_margin_bottom(4);
+    st_total_row.append(&st_total_label);
+    st_total_row.append(&st_total_hint);
+    st_body.append(&st_total_row);
 
     let st_legend_list = GtkBox::new(Orientation::Vertical, 4);
     st_legend_list.set_margin_top(4);
@@ -1242,7 +1480,7 @@ fn build_check_page(
     )
 }
 
-fn make_collapsible_card(title: &str) -> (GtkBox, Button, Label, Label, GtkBox) {
+fn make_collapsible_card(title: &str) -> (GtkBox, Button, Image, Label, GtkBox) {
     let card = GtkBox::new(Orientation::Vertical, 8);
     card.add_css_class("card");
 
@@ -1250,7 +1488,8 @@ fn make_collapsible_card(title: &str) -> (GtkBox, Button, Label, Label, GtkBox) 
     header_btn.add_css_class("section-header-btn");
 
     let header_row = GtkBox::new(Orientation::Horizontal, 8);
-    let chevron = Label::new(Some("▾"));
+    let chevron = Image::from_icon_name("pan-down-symbolic");
+    chevron.set_pixel_size(22);
     chevron.add_css_class("section-chevron");
     let title_lbl = Label::new(Some(title));
     title_lbl.add_css_class("section-title");
@@ -1270,9 +1509,51 @@ fn make_collapsible_card(title: &str) -> (GtkBox, Button, Label, Label, GtkBox) 
     (card, header_btn, chevron, badge, body)
 }
 
-fn build_record_page() -> (ScrolledWindow, TextView, Button, Label, GtkBox) {
+fn make_icon_button(icon_name: &str, pixel_size: i32, css_class: &str, tooltip: &str) -> Button {
+    let btn = Button::new();
+    let img = Image::from_icon_name(icon_name);
+    img.set_pixel_size(pixel_size);
+    btn.set_child(Some(&img));
+    btn.add_css_class(css_class);
+    btn.set_tooltip_text(Some(tooltip));
+    btn
+}
+
+fn set_button_icon_label(btn: &Button, icon_name: &str, pixel_size: i32, text: &str) {
+    let row = GtkBox::new(Orientation::Horizontal, 6);
+    let img = Image::from_icon_name(icon_name);
+    img.set_pixel_size(pixel_size);
+    let lbl = Label::new(Some(text));
+    row.append(&img);
+    row.append(&lbl);
+    btn.set_child(Some(&row));
+}
+
+fn make_fast_scrolled_window() -> ScrolledWindow {
     let scroll = ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+
+    // 补偿 Niri 触控板 scroll-factor 0.2（5x），同时提高鼠标滚轮单格步进速度
+    let ctrl = EventControllerScroll::new(EventControllerScrollFlags::VERTICAL);
+    ctrl.set_propagation_phase(PropagationPhase::Capture);
+    let scroll_c = scroll.clone();
+    ctrl.connect_scroll(move |c, _dx, dy| {
+        let delta_px = match c.unit() {
+            gdk::ScrollUnit::Surface => dy * 5.0,
+            _ => dy * 108.0,
+        };
+        let vadj = scroll_c.vadjustment();
+        let max_val = (vadj.upper() - vadj.page_size()).max(vadj.lower());
+        let next = (vadj.value() + delta_px).clamp(vadj.lower(), max_val);
+        vadj.set_value(next);
+        glib::Propagation::Stop
+    });
+    scroll.add_controller(ctrl);
+    scroll
+}
+
+fn build_record_page() -> (ScrolledWindow, TextView, Button, Label, GtkBox) {
+    let scroll = make_fast_scrolled_window();
 
     let outer = GtkBox::new(Orientation::Vertical, 12);
     outer.set_margin_bottom(6);
@@ -1324,6 +1605,28 @@ fn build_record_page() -> (ScrolledWindow, TextView, Button, Label, GtkBox) {
     (scroll, text_view, submit_btn, notice_label, record_list)
 }
 
+fn apply_presentation_mode(widgets: &UiWidgets, fullscreen: bool) {
+    if fullscreen {
+        widgets.window.add_css_class("fullscreen-backdrop");
+        widgets.root_panel.add_css_class("fullscreen-panel");
+        widgets.root_panel.set_halign(Align::Center);
+        widgets.root_panel.set_valign(Align::Center);
+        widgets.root_panel.set_hexpand(true);
+        widgets.root_panel.set_vexpand(true);
+        widgets.root_panel.set_size_request(680, 760);
+        widgets.window.fullscreen();
+    } else {
+        widgets.window.unfullscreen();
+        widgets.window.remove_css_class("fullscreen-backdrop");
+        widgets.root_panel.remove_css_class("fullscreen-panel");
+        widgets.root_panel.set_halign(Align::Fill);
+        widgets.root_panel.set_valign(Align::Fill);
+        widgets.root_panel.set_hexpand(true);
+        widgets.root_panel.set_vexpand(true);
+        widgets.root_panel.set_size_request(-1, -1);
+    }
+}
+
 fn apply_tab(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets, tab: Tab) {
     state.borrow_mut().active_tab = tab;
     widgets.stack.set_visible_child_name(tab.as_str());
@@ -1349,12 +1652,17 @@ fn apply_fold_states(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
         (sec.routines, &widgets.routines_chevron, &widgets.routines_body),
         (sec.policies, &widgets.policies_chevron, &widgets.policies_body),
     ] {
-        chev.set_text(if open { "▾" } else { "▸" });
+        chev.set_icon_name(Some(if open {
+            "pan-down-symbolic"
+        } else {
+            "pan-end-symbolic"
+        }));
         body.set_visible(open);
     }
 }
 
 fn refresh_all(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
+    update_edit_mode_button(state, widgets);
     apply_fold_states(state, widgets);
     refresh_screentime(state, widgets);
     refresh_plan(state, widgets);
@@ -1363,15 +1671,29 @@ fn refresh_all(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
     update_header_meta(state, widgets);
 }
 
+fn update_edit_mode_button(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
+    let edit_mode = state.borrow().edit_mode;
+    if edit_mode {
+        set_button_icon_label(&widgets.edit_mode_btn, "object-select-symbolic", 16, "完成");
+        widgets.edit_mode_btn.add_css_class("active");
+    } else {
+        set_button_icon_label(&widgets.edit_mode_btn, "document-edit-symbolic", 16, "编辑");
+        widgets.edit_mode_btn.remove_css_class("active");
+    }
+}
+
 fn update_header_meta(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
     let s = state.borrow();
-    let date_str = Local::now().format("%m-%d").to_string();
+    let date_str = logical_today(s.config.day_start_hour())
+        .format("%m-%d")
+        .to_string();
     let dur = format_duration_compact(s.summary.total_seconds);
     widgets.header_meta.set_text(&format!("{date_str} · {dur}"));
 }
 
 fn refresh_screentime(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
-    let today = Local::now().date_naive();
+    let day_start_hour = state.borrow().config.day_start_hour();
+    let today = logical_today(day_start_hour);
     let live = {
         let sock = state.borrow().paths.daemon_sock.clone();
         send_daemon_request_sync_timeout(&sock, &DaemonRequest::Status, Duration::from_millis(250))
@@ -1387,7 +1709,7 @@ fn refresh_screentime(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
         }
         s.st_db
             .as_ref()
-            .and_then(|db| db.query_day(today, live.as_ref()).ok())
+            .and_then(|db| db.query_day(today, day_start_hour, live.as_ref()).ok())
             .unwrap_or_else(|| DaySummary {
                 date: today.format("%Y-%m-%d").to_string(),
                 total_seconds: 0,
@@ -1437,8 +1759,8 @@ fn refresh_screentime(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
         row.add_css_class("legend-row");
 
         let swatch = DrawingArea::new();
-        swatch.set_content_width(10);
-        swatch.set_content_height(10);
+        swatch.set_content_width(12);
+        swatch.set_content_height(12);
         swatch.set_valign(Align::Center);
         swatch.set_draw_func(move |_, cr, w, h| {
             rounded_rect(cr, 0.0, 0.0, w as f64, h as f64, 3.0);
@@ -1448,14 +1770,14 @@ fn refresh_screentime(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
 
         let name = Label::new(Some(&b.bucket));
         name.add_css_class("legend-name");
-        name.set_width_chars(14);
-        name.set_max_width_chars(18);
+        name.set_width_chars(13);
+        name.set_max_width_chars(16);
         name.set_xalign(0.0);
         name.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
         let bar = DrawingArea::new();
         bar.set_hexpand(true);
-        bar.set_content_height(8);
+        bar.set_content_height(10);
         bar.set_valign(Align::Center);
         bar.set_draw_func(move |_, cr, w, h| {
             let wf = w as f64;
@@ -1495,7 +1817,7 @@ fn draw_timeline(cr: &gtk4::cairo::Context, width: f64, height: f64, state: &Sha
     let bar_x = 0.0;
     let bar_y = 10.0;
     let bar_w = width;
-    let bar_h = 28.0;
+    let bar_h = 30.0;
     let radius = 6.0;
 
     // 1. 深色底槽（锁屏/空闲时段）
@@ -1540,9 +1862,12 @@ fn draw_timeline(cr: &gtk4::cairo::Context, width: f64, height: f64, state: &Sha
     cr.set_line_width(1.0);
     let _ = cr.stroke();
 
-    // 3. 当前时刻细标线
-    let now = Local::now();
-    let now_sec = (now.hour() * 3600 + now.minute() * 60 + now.second()) as f64;
+    // 3. 当前时刻细标线（相对于逻辑一天的起点，如 06:00 -> 次日 06:00）
+    let start_h = state.config.day_start_hour();
+    let now_ts = Local::now().timestamp();
+    let (day_start, day_end) = logical_day_bounds(logical_today(start_h), start_h);
+    let span = (day_end - day_start).max(1) as f64;
+    let now_sec = (((now_ts - day_start) as f64 / span) * 86_400.0).clamp(0.0, 86_400.0);
     let now_x = (bar_x + (now_sec / 86_400.0) * bar_w).clamp(bar_x + 1.0, bar_x + bar_w - 1.0);
     cr.set_source_rgba(0.827, 0.776, 0.667, 0.92); // #d3c6aa
     cr.set_line_width(1.5);
@@ -1553,9 +1878,9 @@ fn draw_timeline(cr: &gtk4::cairo::Context, width: f64, height: f64, state: &Sha
     cr.set_source_rgb(0.655, 0.753, 0.502); // #a7c080
     let _ = cr.fill();
 
-    // 4. 底部刻度线与小时标签 (00, 06, 12, 18, 24)
-    for hour in [3, 9, 15, 21] {
-        let x = bar_x + (hour as f64 / 24.0) * bar_w;
+    // 4. 底部刻度线与小时标签（例如 06, 12, 18, 00, 06）
+    for offset_h in [3, 9, 15, 21] {
+        let x = bar_x + (offset_h as f64 / 24.0) * bar_w;
         cr.set_source_rgba(0.522, 0.573, 0.537, 0.35);
         cr.set_line_width(1.0);
         cr.move_to(x, bar_y + bar_h + 1.0);
@@ -1564,27 +1889,32 @@ fn draw_timeline(cr: &gtk4::cairo::Context, width: f64, height: f64, state: &Sha
     }
 
     cr.select_font_face(
-        "JetBrains Sans",
+        "UbuntuSans Nerd Font Propo",
         gtk4::cairo::FontSlant::Normal,
         gtk4::cairo::FontWeight::Bold,
     );
-    cr.set_font_size(10.5);
-    for hour in [0, 6, 12, 18, 24] {
-        let x = bar_x + (hour as f64 / 24.0) * bar_w;
+    cr.set_font_size(12.5);
+    for offset_h in [0u32, 6, 12, 18, 24] {
+        let x = bar_x + (offset_h as f64 / 24.0) * bar_w;
         cr.set_source_rgba(0.522, 0.573, 0.537, 0.85); // #859289
         cr.set_line_width(1.0);
         cr.move_to(x, bar_y + bar_h + 1.0);
-        cr.line_to(x, bar_y + bar_h + 6.0);
+        cr.line_to(x, bar_y + bar_h + 7.0);
         let _ = cr.stroke();
 
-        let label = format!("{hour:02}");
+        let display_h = if start_h == 0 && offset_h == 24 {
+            24
+        } else {
+            (start_h + offset_h) % 24
+        };
+        let label = format!("{display_h:02}");
         if let Ok(ext) = cr.text_extents(&label) {
-            let tx = match hour {
+            let tx = match offset_h {
                 0 => x + 1.0,
                 24 => x - ext.width() - 1.0,
                 _ => x - ext.width() / 2.0,
             };
-            cr.move_to(tx, bar_y + bar_h + 18.0);
+            cr.move_to(tx, bar_y + bar_h + 22.0);
             let _ = cr.show_text(&label);
         }
     }
@@ -1601,12 +1931,17 @@ fn rounded_rect(cr: &gtk4::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f6
     cr.close_path();
 }
 
-fn timeline_tooltip_text(x: f64, width: f64, summary: &DaySummary) -> String {
+fn timeline_tooltip_text(
+    x: f64,
+    width: f64,
+    summary: &DaySummary,
+    day_start_hour: u32,
+) -> String {
     let sec = ((x / width) * 86_400.0).clamp(0.0, 86_400.0);
     let tol_sec = (3.0 / width) * 86_400.0;
     if let Some(seg) = find_segment_at(sec, tol_sec, &summary.segments) {
-        let start = format_sec_hhmm(seg.start_sec_of_day);
-        let end = format_sec_hhmm(seg.end_sec_of_day);
+        let start = format_sec_hhmm(seg.start_sec_of_day, day_start_hour);
+        let end = format_sec_hhmm(seg.end_sec_of_day, day_start_hour);
         let dur = format_duration_compact((seg.end_ts - seg.start_ts).max(1));
         let title_trimmed = truncate_chars(&seg.title, 64);
         if title_trimmed.is_empty() {
@@ -1615,7 +1950,7 @@ fn timeline_tooltip_text(x: f64, width: f64, summary: &DaySummary) -> String {
             format!("{start} – {end} ({dur}) · {}\n{title_trimmed}", seg.bucket)
         }
     } else {
-        format!("{} · 空闲 / 锁屏", format_sec_hhmm(sec))
+        format!("{} · 空闲 / 锁屏", format_sec_hhmm(sec, day_start_hour))
     }
 }
 
@@ -1634,10 +1969,15 @@ fn find_segment_at(
         })
 }
 
-fn format_sec_hhmm(sec: f64) -> String {
-    let total_mins = (sec.clamp(0.0, 86_400.0) / 60.0).round() as u32;
-    let h = (total_mins / 60).min(24);
-    let m = if h == 24 { 0 } else { total_mins % 60 };
+fn format_sec_hhmm(sec: f64, day_start_hour: u32) -> String {
+    let offset_mins = (sec.clamp(0.0, 86_400.0) / 60.0).round() as u32;
+    let start_h = day_start_hour % 24;
+    if start_h == 0 && offset_mins >= 24 * 60 {
+        return "24:00".to_string();
+    }
+    let total_mins = (start_h * 60 + offset_mins) % (24 * 60);
+    let h = total_mins / 60;
+    let m = total_mins % 60;
     format!("{h:02}:{m:02}")
 }
 
@@ -1653,8 +1993,16 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 }
 
 fn refresh_plan(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
-    let trails_dir = state.borrow().config.resolved_trails_dir();
-    let today = Local::now().date_naive();
+    state.borrow_mut().plan_flushes.clear();
+    let (trails_dir, day_start_hour, edit_mode) = {
+        let s = state.borrow();
+        (
+            s.config.resolved_trails_dir(),
+            s.config.day_start_hour(),
+            s.edit_mode,
+        )
+    };
+    let today = logical_today(day_start_hour);
     let routines = RoutinesFile::load(&trails_dir)
         .map(|r| r.items)
         .unwrap_or_default();
@@ -1701,52 +2049,134 @@ fn refresh_plan(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
             if item.checked {
                 row.add_css_class("item-done");
             }
-            let cb = make_check_button(&item.text, item.checked);
-            cb.set_hexpand(true);
-            {
-                let st = state.clone();
-                let w = widgets.clone();
-                let li = item.line_index;
-                let row_c = row.clone();
-                cb.connect_toggled(move |btn| {
-                    let checked = btn.is_active();
-                    if with_today_daily(&st.borrow(), |d| {
-                        d.set_task_checked(li, checked);
-                        d.save()
-                    })
-                    .is_ok()
-                    {
-                        refresh_check_lists(&st, &w);
-                        if checked {
-                            row_c.add_css_class("item-done");
-                        } else {
-                            row_c.remove_css_class("item-done");
+
+            if edit_mode {
+                let cb = CheckButton::new();
+                cb.set_active(item.checked);
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    let row_c = row.clone();
+                    cb.connect_toggled(move |btn| {
+                        flush_inline_edits(&st);
+                        let checked = btn.is_active();
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.set_task_checked(li, checked);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_check_lists(&st, &w);
+                            if checked {
+                                row_c.add_css_class("item-done");
+                            } else {
+                                row_c.remove_css_class("item-done");
+                            }
                         }
-                    }
-                });
-            }
+                    });
+                }
 
-            let del_btn = Button::with_label("×");
-            del_btn.add_css_class("icon-danger-btn");
-            del_btn.set_tooltip_text(Some("从今日聚焦移除"));
-            {
-                let st = state.clone();
-                let w = widgets.clone();
-                let li = item.line_index;
-                del_btn.connect_clicked(move |_| {
-                    if with_today_daily(&st.borrow(), |d| {
-                        d.remove_focus(li);
-                        d.save()
-                    })
-                    .is_ok()
-                    {
-                        refresh_all(&st, &w);
-                    }
-                });
-            }
+                let entry = Entry::new();
+                entry.add_css_class("inline-edit");
+                entry.set_text(&item.text);
+                entry.set_hexpand(true);
+                {
+                    let st = state.clone();
+                    let li = item.line_index;
+                    bind_inline_auto_save(
+                        state,
+                        FlushScope::Plan,
+                        &entry,
+                        item.text.clone(),
+                        false,
+                        move |_, new_txt| {
+                            with_today_daily(&st.borrow(), |d| {
+                                d.edit_focus(li, new_txt);
+                                d.save()
+                            })
+                            .is_ok()
+                        },
+                    );
+                }
 
-            row.append(&cb);
-            row.append(&del_btn);
+                let del_btn = make_icon_button(
+                    "window-close-symbolic",
+                    18,
+                    "icon-danger-btn",
+                    "从今日聚焦移除",
+                );
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    del_btn.connect_clicked(move |_| {
+                        flush_inline_edits(&st);
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.remove_focus(li);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_all(&st, &w);
+                        }
+                    });
+                }
+
+                row.append(&cb);
+                row.append(&entry);
+                row.append(&del_btn);
+            } else {
+                let cb = make_check_button(&item.text, item.checked);
+                cb.set_hexpand(true);
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    let row_c = row.clone();
+                    cb.connect_toggled(move |btn| {
+                        let checked = btn.is_active();
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.set_task_checked(li, checked);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_check_lists(&st, &w);
+                            if checked {
+                                row_c.add_css_class("item-done");
+                            } else {
+                                row_c.remove_css_class("item-done");
+                            }
+                        }
+                    });
+                }
+
+                let del_btn = make_icon_button(
+                    "window-close-symbolic",
+                    18,
+                    "icon-danger-btn",
+                    "从今日聚焦移除",
+                );
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    del_btn.connect_clicked(move |_| {
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.remove_focus(li);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_all(&st, &w);
+                        }
+                    });
+                }
+
+                row.append(&cb);
+                row.append(&del_btn);
+            }
             widgets.plan_focus_list.append(&row);
         }
     }
@@ -1765,22 +2195,157 @@ fn refresh_plan(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
 
         for item in prev_items {
             rendered_any = true;
-            append_pool_row(&widgets.plan_pool_list, &item.text, state.clone(), widgets.clone());
+            append_pool_row(
+                &widgets.plan_pool_list,
+                &item.text,
+                None,
+                false,
+                state.clone(),
+                widgets.clone(),
+            );
         }
     }
 
     if let Some(ev) = events {
-        let mut last_section = String::new();
-        for item in ev.incomplete_items() {
-            rendered_any = true;
-            if item.section != last_section {
-                last_section = item.section.clone();
-                let hdr = Label::new(Some(&last_section));
-                hdr.add_css_class("subsection-title");
-                hdr.set_halign(Align::Start);
-                widgets.plan_pool_list.append(&hdr);
+        let incomplete = ev.incomplete_items();
+        if edit_mode {
+            let headings = ev.headings();
+            let mut rendered_lines: Vec<usize> = Vec::new();
+            for h in &headings {
+                rendered_any = true;
+                let sec_row = GtkBox::new(Orientation::Horizontal, 6);
+                sec_row.set_margin_top(6);
+                sec_row.set_margin_bottom(2);
+                if h.level == 3 {
+                    sec_row.set_margin_start(14);
+                }
+                let h_entry = Entry::new();
+                h_entry.add_css_class("inline-heading-edit");
+                h_entry.set_text(&h.title);
+                h_entry.set_hexpand(true);
+                {
+                    let st = state.clone();
+                    let li = h.line_index;
+                    bind_inline_auto_save(
+                        state,
+                        FlushScope::Plan,
+                        &h_entry,
+                        h.title.clone(),
+                        false,
+                        move |_, new_title| {
+                            let td = st.borrow().config.resolved_trails_dir();
+                            if let Ok(mut ev_f) = EventsFile::load(&td) {
+                                return ev_f.edit_heading_by_line(li, new_title)
+                                    && ev_f.save().is_ok();
+                            }
+                            false
+                        },
+                    );
+                }
+                let del_sec = make_icon_button(
+                    "window-close-symbolic",
+                    18,
+                    "icon-danger-btn",
+                    "删除此分组及其下条目",
+                );
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = h.line_index;
+                    del_sec.connect_clicked(move |_| {
+                        flush_inline_edits(&st);
+                        let td = st.borrow().config.resolved_trails_dir();
+                        if let Ok(mut ev_f) = EventsFile::load(&td) {
+                            if ev_f.remove_heading_section_by_line(li) && ev_f.save().is_ok() {
+                                refresh_all(&st, &w);
+                            }
+                        }
+                    });
+                }
+                sec_row.append(&h_entry);
+                sec_row.append(&del_sec);
+                widgets.plan_pool_list.append(&sec_row);
+
+                for item in incomplete.iter().filter(|it| it.section == h.full_section) {
+                    rendered_lines.push(item.line_index);
+                    append_pool_row(
+                        &widgets.plan_pool_list,
+                        &item.text,
+                        Some(item.line_index),
+                        true,
+                        state.clone(),
+                        widgets.clone(),
+                    );
+                }
             }
-            append_pool_row(&widgets.plan_pool_list, &item.text, state.clone(), widgets.clone());
+            for item in &incomplete {
+                if !rendered_lines.contains(&item.line_index) {
+                    rendered_any = true;
+                    append_pool_row(
+                        &widgets.plan_pool_list,
+                        &item.text,
+                        Some(item.line_index),
+                        true,
+                        state.clone(),
+                        widgets.clone(),
+                    );
+                }
+            }
+
+            // 编辑模式支持新建 events.md 分组
+            let new_sec_row = GtkBox::new(Orientation::Horizontal, 6);
+            new_sec_row.set_margin_top(6);
+            let new_sec_entry = Entry::new();
+            new_sec_entry.set_placeholder_text(Some("新建事件池分组标题…"));
+            new_sec_entry.set_hexpand(true);
+            let new_sec_btn = Button::with_label("+ 新组");
+            new_sec_btn.add_css_class("action-btn");
+            let do_add_sec = {
+                let st = state.clone();
+                let w = widgets.clone();
+                let e = new_sec_entry.clone();
+                Rc::new(move || {
+                    flush_inline_edits(&st);
+                    let txt = e.text().trim().to_string();
+                    if txt.is_empty() {
+                        return;
+                    }
+                    let td = st.borrow().config.resolved_trails_dir();
+                    if let Ok(mut ev_f) = EventsFile::load(&td) {
+                        if ev_f.add_section(&txt) && ev_f.save().is_ok() {
+                            refresh_all(&st, &w);
+                        }
+                    }
+                })
+            };
+            {
+                let f = do_add_sec.clone();
+                new_sec_btn.connect_clicked(move |_| f());
+            }
+            new_sec_entry.connect_activate(move |_| do_add_sec());
+            new_sec_row.append(&new_sec_entry);
+            new_sec_row.append(&new_sec_btn);
+            widgets.plan_pool_list.append(&new_sec_row);
+        } else {
+            let mut last_section = String::new();
+            for item in incomplete {
+                rendered_any = true;
+                if item.section != last_section {
+                    last_section = item.section.clone();
+                    let hdr = Label::new(Some(&last_section));
+                    hdr.add_css_class("subsection-title");
+                    hdr.set_halign(Align::Start);
+                    widgets.plan_pool_list.append(&hdr);
+                }
+                append_pool_row(
+                    &widgets.plan_pool_list,
+                    &item.text,
+                    Some(item.line_index),
+                    false,
+                    state.clone(),
+                    widgets.clone(),
+                );
+            }
         }
     }
 
@@ -1792,43 +2357,233 @@ fn refresh_plan(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
     }
 }
 
+fn enter_inline_edit<F, C>(row: &GtkBox, initial_text: &str, on_save: F, on_cancel: C)
+where
+    F: Fn(String) + 'static,
+    C: Fn() + 'static,
+{
+    clear_box(row);
+    let entry = Entry::new();
+    entry.set_text(initial_text);
+    entry.set_hexpand(true);
+
+    let save_btn = Button::with_label("保存");
+    save_btn.add_css_class("action-btn");
+    let cancel_btn = Button::with_label("取消");
+    cancel_btn.add_css_class("icon-subtle-btn");
+
+    let on_save = Rc::new(on_save);
+    {
+        let e = entry.clone();
+        let cb = on_save.clone();
+        save_btn.connect_clicked(move |_| {
+            let txt = e.text().trim().to_string();
+            if !txt.is_empty() {
+                cb(txt);
+            }
+        });
+    }
+    {
+        let e = entry.clone();
+        let cb = on_save.clone();
+        entry.connect_activate(move |_| {
+            let txt = e.text().trim().to_string();
+            if !txt.is_empty() {
+                cb(txt);
+            }
+        });
+    }
+    cancel_btn.connect_clicked(move |_| on_cancel());
+
+    row.append(&entry);
+    row.append(&save_btn);
+    row.append(&cancel_btn);
+    entry.grab_focus();
+    entry.set_position(-1);
+}
+
 fn append_pool_row(
     parent: &GtkBox,
     text: &str,
+    event_line_index: Option<usize>,
+    edit_mode: bool,
     state: Rc<RefCell<SharedUi>>,
     widgets: UiWidgets,
 ) {
-    let row = GtkBox::new(Orientation::Horizontal, 8);
+    let row = GtkBox::new(Orientation::Horizontal, 6);
     row.add_css_class("item-row");
-    let lbl = Label::new(Some(text));
-    lbl.set_hexpand(true);
-    lbl.set_xalign(0.0);
-    lbl.set_wrap(true);
+    let current_text = Rc::new(RefCell::new(text.to_string()));
+
+    if let Some(li) = event_line_index.filter(|_| edit_mode) {
+        let entry = Entry::new();
+        entry.add_css_class("inline-edit");
+        entry.set_text(text);
+        entry.set_hexpand(true);
+        {
+            let st = state.clone();
+            let cur_t = current_text.clone();
+            bind_inline_auto_save(
+                &state,
+                FlushScope::Plan,
+                &entry,
+                text.to_string(),
+                false,
+                move |_, new_txt| {
+                    let td = st.borrow().config.resolved_trails_dir();
+                    if let Ok(mut ev) = EventsFile::load(&td) {
+                        if ev.edit_item(li, new_txt) && ev.save().is_ok() {
+                            *cur_t.borrow_mut() = new_txt.to_string();
+                            return true;
+                        }
+                    }
+                    false
+                },
+            );
+        }
+        row.append(&entry);
+    } else {
+        let lbl = Label::new(Some(text));
+        lbl.set_hexpand(true);
+        lbl.set_xalign(0.0);
+        lbl.set_wrap(true);
+        row.append(&lbl);
+    }
+
     let add_btn = Button::with_label("+ 加入");
     add_btn.add_css_class("pool-add-btn");
-    let txt = text.to_string();
-    add_btn.connect_clicked(move |_| {
-        if with_today_daily(&state.borrow(), |d| {
-            let exists = d.focus_items().iter().any(|it| it.text.trim() == txt.trim());
-            if !exists {
-                d.add_focus(&txt);
-                return d.save();
+    {
+        let cur_t = current_text.clone();
+        let st = state.clone();
+        let w = widgets.clone();
+        add_btn.connect_clicked(move |_| {
+            flush_inline_edits(&st);
+            let txt = cur_t.borrow().clone();
+            if with_today_daily(&st.borrow(), |d| {
+                let exists = d.focus_items().iter().any(|it| it.text.trim() == txt.trim());
+                if !exists {
+                    d.add_focus(&txt);
+                    return d.save();
+                }
+                Ok(())
+            })
+            .is_ok()
+            {
+                refresh_all(&st, &w);
             }
-            Ok(())
-        })
-        .is_ok()
-        {
-            refresh_all(&state, &widgets);
-        }
-    });
-    row.append(&lbl);
+        });
+    }
     row.append(&add_btn);
+
+    if edit_mode {
+        if let Some(li) = event_line_index {
+            let del_btn = make_icon_button(
+                "window-close-symbolic",
+                18,
+                "icon-danger-btn",
+                "从 events.md 删除此条目",
+            );
+            {
+                let st = state.clone();
+                let w = widgets.clone();
+                del_btn.connect_clicked(move |_| {
+                    flush_inline_edits(&st);
+                    let td = st.borrow().config.resolved_trails_dir();
+                    if let Ok(mut ev) = EventsFile::load(&td) {
+                        if ev.remove_item(li) && ev.save().is_ok() {
+                            refresh_all(&st, &w);
+                        }
+                    }
+                });
+            }
+            row.append(&del_btn);
+        }
+    }
+
     parent.append(&row);
 }
 
+#[derive(Clone, Copy)]
+enum FlushScope {
+    Plan,
+    Check,
+}
+
+fn flush_inline_edits(state: &Rc<RefCell<SharedUi>>) {
+    let flushes: Vec<Rc<dyn Fn()>> = {
+        let s = state.borrow();
+        let mut all = Vec::with_capacity(
+            s.plan_flushes.len() + s.check_flushes.len() + s.record_flushes.len(),
+        );
+        all.extend(s.plan_flushes.iter().cloned());
+        all.extend(s.check_flushes.iter().cloned());
+        all.extend(s.record_flushes.iter().cloned());
+        all
+    };
+    for f in flushes {
+        f();
+    }
+}
+
+/// 绑定内联输入框的自动保存（回车 / 失焦 / 完成编辑 / 关闭窗口均自动写盘，不重建列表不丢焦点）。
+fn bind_inline_auto_save<F>(
+    state: &Rc<RefCell<SharedUi>>,
+    scope: FlushScope,
+    entry: &Entry,
+    initial: String,
+    allow_empty: bool,
+    on_commit: F,
+) where
+    F: Fn(&str, &str) -> bool + 'static,
+{
+    let last_saved = Rc::new(RefCell::new(initial));
+    let on_commit = Rc::new(on_commit);
+    let e_c = entry.clone();
+    let ls_c = last_saved.clone();
+    let oc_c = on_commit.clone();
+
+    let save_if_dirty: Rc<dyn Fn()> = Rc::new(move || {
+        let cur = e_c.text().trim().to_string();
+        if cur.is_empty() && !allow_empty {
+            return;
+        }
+        let prev = ls_c.borrow().clone();
+        if cur == prev {
+            return;
+        }
+        if oc_c(&prev, &cur) {
+            *ls_c.borrow_mut() = cur;
+        }
+    });
+
+    {
+        let f = save_if_dirty.clone();
+        entry.connect_activate(move |_| f());
+    }
+    let focus_ctrl = EventControllerFocus::new();
+    {
+        let f = save_if_dirty.clone();
+        focus_ctrl.connect_leave(move |_| f());
+    }
+    entry.add_controller(focus_ctrl);
+    let mut s = state.borrow_mut();
+    match scope {
+        FlushScope::Plan => s.plan_flushes.push(save_if_dirty),
+        FlushScope::Check => s.check_flushes.push(save_if_dirty),
+    }
+}
+
 fn refresh_check_lists(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
-    let trails_dir = state.borrow().config.resolved_trails_dir();
-    let today = Local::now().date_naive();
+    state.borrow_mut().check_flushes.clear();
+    let (trails_dir, day_start_hour, edit_mode) = {
+        let s = state.borrow();
+        (
+            s.config.resolved_trails_dir(),
+            s.config.day_start_hour(),
+            s.edit_mode,
+        )
+    };
+
+    let today = logical_today(day_start_hour);
     let routines = RoutinesFile::load(&trails_dir)
         .map(|r| r.items)
         .unwrap_or_default();
@@ -1842,36 +2597,146 @@ fn refresh_check_lists(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
         .tasks_badge
         .set_text(&format!("{done_focus}/{}", focus.len()));
     if focus.is_empty() {
-        let empty = Label::new(Some("今天还没选聚焦任务，去「计划」页挑几条。"));
+        let empty = Label::new(Some("今天还没选聚焦任务，去「计划」页挑几条或开启编辑模式新增。"));
         empty.add_css_class("empty-hint");
         empty.set_halign(Align::Start);
         widgets.tasks_list.append(&empty);
     } else {
         for item in focus {
-            let cb = make_check_button(&item.text, item.checked);
+            let row = GtkBox::new(Orientation::Horizontal, 6);
+            row.add_css_class("item-row");
             if item.checked {
-                cb.add_css_class("item-done");
+                row.add_css_class("item-done");
             }
+
+            if edit_mode {
+                let cb = CheckButton::new();
+                cb.set_active(item.checked);
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    cb.connect_toggled(move |btn| {
+                        flush_inline_edits(&st);
+                        let checked = btn.is_active();
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.set_task_checked(li, checked);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_check_lists(&st, &w);
+                            refresh_plan(&st, &w);
+                        }
+                    });
+                }
+
+                let entry = Entry::new();
+                entry.add_css_class("inline-edit");
+                entry.set_text(&item.text);
+                entry.set_hexpand(true);
+                {
+                    let st = state.clone();
+                    let li = item.line_index;
+                    bind_inline_auto_save(state, FlushScope::Check, &entry, item.text.clone(), false, move |_, new_txt| {
+                        with_today_daily(&st.borrow(), |d| {
+                            d.edit_focus(li, new_txt);
+                            d.save()
+                        })
+                        .is_ok()
+                    });
+                }
+
+                let del_btn = make_icon_button(
+                    "window-close-symbolic",
+                    18,
+                    "icon-danger-btn",
+                    "删除此条今日聚焦",
+                );
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    del_btn.connect_clicked(move |_| {
+                        flush_inline_edits(&st);
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.remove_focus(li);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_all(&st, &w);
+                        }
+                    });
+                }
+
+                row.append(&cb);
+                row.append(&entry);
+                row.append(&del_btn);
+            } else {
+                let cb = make_check_button(&item.text, item.checked);
+                cb.set_hexpand(true);
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    cb.connect_toggled(move |btn| {
+                        let checked = btn.is_active();
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.set_task_checked(li, checked);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_check_lists(&st, &w);
+                            refresh_plan(&st, &w);
+                        }
+                    });
+                }
+                row.append(&cb);
+            }
+            widgets.tasks_list.append(&row);
+        }
+    }
+    if edit_mode {
+        let add_row = GtkBox::new(Orientation::Horizontal, 6);
+        add_row.set_margin_top(4);
+        let entry = Entry::new();
+        entry.set_placeholder_text(Some("新增一条今日聚焦…"));
+        entry.set_hexpand(true);
+        let add_btn = Button::with_label("添加");
+        add_btn.add_css_class("action-btn");
+        let do_add = {
             let st = state.clone();
             let w = widgets.clone();
-            let li = item.line_index;
-            cb.connect_toggled(move |btn| {
-                let checked = btn.is_active();
+            let e = entry.clone();
+            Rc::new(move || {
+                flush_inline_edits(&st);
+                let txt = e.text().trim().to_string();
+                if txt.is_empty() {
+                    return;
+                }
                 if with_today_daily(&st.borrow(), |d| {
-                    d.set_task_checked(li, checked);
+                    d.add_focus(&txt);
                     d.save()
                 })
                 .is_ok()
                 {
-                    refresh_check_lists(&st, &w);
-                    refresh_plan(&st, &w);
+                    refresh_all(&st, &w);
                 }
-            });
-            widgets.tasks_list.append(&cb);
+            })
+        };
+        {
+            let f = do_add.clone();
+            add_btn.connect_clicked(move |_| f());
         }
+        entry.connect_activate(move |_| do_add());
+        add_row.append(&entry);
+        add_row.append(&add_btn);
+        widgets.tasks_list.append(&add_row);
     }
 
-    // 每日日常
+    // 每日日常（编辑模式直接变为输入框，自动同步 routines.md 与今日 daily）
     clear_box(&widgets.routines_list);
     let r_items = daily.as_ref().map(DailyFile::routine_items).unwrap_or_default();
     let done_r = r_items.iter().filter(|t| t.checked).count();
@@ -1879,35 +2744,164 @@ fn refresh_check_lists(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
         .routines_badge
         .set_text(&format!("{done_r}/{}", r_items.len()));
     if r_items.is_empty() {
-        let empty = Label::new(Some("暂无日常项（可在 routines.md 中维护）。"));
+        let empty = Label::new(Some("暂无日常项（可开启编辑模式新增）。"));
         empty.add_css_class("empty-hint");
         empty.set_halign(Align::Start);
         widgets.routines_list.append(&empty);
     } else {
         for item in r_items {
-            let cb = make_check_button(&item.text, item.checked);
+            let row = GtkBox::new(Orientation::Horizontal, 6);
+            row.add_css_class("item-row");
             if item.checked {
-                cb.add_css_class("item-done");
+                row.add_css_class("item-done");
             }
-            let st = state.clone();
-            let w = widgets.clone();
-            let li = item.line_index;
-            cb.connect_toggled(move |btn| {
-                let checked = btn.is_active();
-                if with_today_daily(&st.borrow(), |d| {
-                    d.set_task_checked(li, checked);
-                    d.save()
-                })
-                .is_ok()
+
+            if edit_mode {
+                let cb = CheckButton::new();
+                cb.set_active(item.checked);
                 {
-                    refresh_check_lists(&st, &w);
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    cb.connect_toggled(move |btn| {
+                        flush_inline_edits(&st);
+                        let checked = btn.is_active();
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.set_task_checked(li, checked);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_check_lists(&st, &w);
+                        }
+                    });
                 }
-            });
-            widgets.routines_list.append(&cb);
+
+                let entry = Entry::new();
+                entry.add_css_class("inline-edit");
+                entry.set_text(&item.text);
+                entry.set_hexpand(true);
+                let current_text = Rc::new(RefCell::new(item.text.clone()));
+                {
+                    let st = state.clone();
+                    let li = item.line_index;
+                    let cur_t = current_text.clone();
+                    bind_inline_auto_save(state, FlushScope::Check, &entry, item.text.clone(), false, move |old_txt, new_txt| {
+                        let td = st.borrow().config.resolved_trails_dir();
+                        if let Ok(mut rf) = RoutinesFile::load(&td) {
+                            if rf.edit_item_by_text(old_txt, new_txt) {
+                                let _ = rf.save();
+                            }
+                        }
+                        let ok = with_today_daily(&st.borrow(), |d| {
+                            d.edit_routine(li, new_txt);
+                            d.save()
+                        })
+                        .is_ok();
+                        if ok {
+                            *cur_t.borrow_mut() = new_txt.to_string();
+                        }
+                        ok
+                    });
+                }
+
+                let del_btn = make_icon_button(
+                    "window-close-symbolic",
+                    18,
+                    "icon-danger-btn",
+                    "删除此条每日日常（同步 routines.md 与今日）",
+                );
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    let cur_t = current_text.clone();
+                    del_btn.connect_clicked(move |_| {
+                        flush_inline_edits(&st);
+                        let txt_to_del = cur_t.borrow().clone();
+                        let td = st.borrow().config.resolved_trails_dir();
+                        if let Ok(mut rf) = RoutinesFile::load(&td) {
+                            if rf.remove_item_by_text(&txt_to_del) {
+                                let _ = rf.save();
+                            }
+                        }
+                        let _ = with_today_daily(&st.borrow(), |d| {
+                            d.remove_routine(li);
+                            d.save()
+                        });
+                        refresh_all(&st, &w);
+                    });
+                }
+
+                row.append(&cb);
+                row.append(&entry);
+                row.append(&del_btn);
+            } else {
+                let cb = make_check_button(&item.text, item.checked);
+                cb.set_hexpand(true);
+                {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let li = item.line_index;
+                    cb.connect_toggled(move |btn| {
+                        let checked = btn.is_active();
+                        if with_today_daily(&st.borrow(), |d| {
+                            d.set_task_checked(li, checked);
+                            d.save()
+                        })
+                        .is_ok()
+                        {
+                            refresh_check_lists(&st, &w);
+                        }
+                    });
+                }
+                row.append(&cb);
+            }
+            widgets.routines_list.append(&row);
         }
     }
+    if edit_mode {
+        let add_row = GtkBox::new(Orientation::Horizontal, 6);
+        add_row.set_margin_top(4);
+        let entry = Entry::new();
+        entry.set_placeholder_text(Some("新增每日日常（写入 routines.md 与今日）…"));
+        entry.set_hexpand(true);
+        let add_btn = Button::with_label("添加");
+        add_btn.add_css_class("action-btn");
+        let do_add = {
+            let st = state.clone();
+            let w = widgets.clone();
+            let e = entry.clone();
+            Rc::new(move || {
+                flush_inline_edits(&st);
+                let txt = e.text().trim().to_string();
+                if txt.is_empty() {
+                    return;
+                }
+                let td = st.borrow().config.resolved_trails_dir();
+                if let Ok(mut rf) = RoutinesFile::load(&td) {
+                    if rf.add_item(&txt) {
+                        let _ = rf.save();
+                    }
+                }
+                let _ = with_today_daily(&st.borrow(), |d| {
+                    d.add_routine(&txt);
+                    d.save()
+                });
+                refresh_all(&st, &w);
+            })
+        };
+        {
+            let f = do_add.clone();
+            add_btn.connect_clicked(move |_| f());
+        }
+        entry.connect_activate(move |_| do_add());
+        add_row.append(&entry);
+        add_row.append(&add_btn);
+        widgets.routines_list.append(&add_row);
+    }
 
-    // RSIP 国策树
+    // RSIP 国策树（编辑模式：冻结状态、国策链标题、每个节点内容全为直接输入框）
     clear_box(&widgets.policies_list);
     match PoliciesFile::load(&trails_dir) {
         Ok(policies) => {
@@ -1920,63 +2914,218 @@ fn refresh_check_lists(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
             widgets
                 .policies_freeze_label
                 .set_text(&format!("当前冻结：{freeze}"));
+            widgets.policies_freeze_label.set_visible(!edit_mode);
             if freeze != "无" && !freeze.is_empty() {
                 widgets.policies_freeze_label.add_css_class("active");
             } else {
                 widgets.policies_freeze_label.remove_css_class("active");
             }
 
-            if let Some(notice) = state.borrow().prune_notice.clone() {
+            let notice = state.borrow().prune_notice.clone();
+            if let Some(notice) = notice {
                 widgets.policies_prune_label.set_text(&notice);
                 widgets.policies_prune_label.set_visible(true);
             } else {
                 widgets.policies_prune_label.set_visible(false);
             }
 
-            let mut last_section = String::new();
-            for node in &policies.nodes {
-                if node.section != last_section {
-                    last_section = node.section.clone();
-                    let sec_lbl = Label::new(Some(&last_section));
+            if edit_mode {
+                let freeze_row = GtkBox::new(Orientation::Horizontal, 6);
+                freeze_row.set_margin_bottom(6);
+                let f_lbl = Label::new(Some("当前冻结"));
+                f_lbl.add_css_class("muted-label");
+                let f_init = if freeze == "无" {
+                    String::new()
+                } else {
+                    freeze.to_string()
+                };
+                let f_entry = Entry::new();
+                f_entry.add_css_class("inline-edit");
+                f_entry.set_text(&f_init);
+                f_entry.set_placeholder_text(Some("留空表示无冻结，例如：晚间链冻到 12-26"));
+                f_entry.set_hexpand(true);
+                {
+                    let st = state.clone();
+                    bind_inline_auto_save(state, FlushScope::Check, &f_entry, f_init, true, move |_, new_val| {
+                        let td = st.borrow().config.resolved_trails_dir();
+                        if let Ok(mut pf) = PoliciesFile::load(&td) {
+                            pf.set_freeze_status(new_val);
+                            return pf.save().is_ok();
+                        }
+                        false
+                    });
+                }
+                freeze_row.append(&f_lbl);
+                freeze_row.append(&f_entry);
+                widgets.policies_list.append(&freeze_row);
+            }
+
+            // 按 section 渲染（编辑模式连空链也能显示和改标题）
+            let mut rendered_node_lines: Vec<usize> = Vec::new();
+            for sec in &policies.sections_meta {
+                if edit_mode {
+                    let sec_row = GtkBox::new(Orientation::Horizontal, 6);
+                    sec_row.set_margin_top(8);
+                    sec_row.set_margin_bottom(3);
+                    let sec_entry = Entry::new();
+                    sec_entry.add_css_class("inline-heading-edit");
+                    sec_entry.set_text(&sec.title);
+                    sec_entry.set_hexpand(true);
+                    {
+                        let st = state.clone();
+                        let li = sec.line_index;
+                        bind_inline_auto_save(state, FlushScope::Check, &sec_entry, sec.title.clone(), false, move |_, new_title| {
+                            let td = st.borrow().config.resolved_trails_dir();
+                            if let Ok(mut pf) = PoliciesFile::load(&td) {
+                                return pf.edit_section_by_line(li, new_title) && pf.save().is_ok();
+                            }
+                            false
+                        });
+                    }
+                    let del_sec_btn = make_icon_button(
+                        "window-close-symbolic",
+                        18,
+                        "icon-danger-btn",
+                        "删除整条国策链",
+                    );
+                    {
+                        let st = state.clone();
+                        let w = widgets.clone();
+                        let li = sec.line_index;
+                        del_sec_btn.connect_clicked(move |_| {
+                            flush_inline_edits(&st);
+                            let td = st.borrow().config.resolved_trails_dir();
+                            if let Ok(mut pf) = PoliciesFile::load(&td) {
+                                if pf.remove_section_by_line(li) && pf.save().is_ok() {
+                                    st.borrow_mut().prune_notice = None;
+                                    refresh_check_lists(&st, &w);
+                                }
+                            }
+                        });
+                    }
+                    sec_row.append(&sec_entry);
+                    sec_row.append(&del_sec_btn);
+                    widgets.policies_list.append(&sec_row);
+                } else {
+                    let sec_lbl = Label::new(Some(&sec.title));
                     sec_lbl.add_css_class("policy-section-title");
                     sec_lbl.set_halign(Align::Start);
                     widgets.policies_list.append(&sec_lbl);
                 }
 
-                let row = GtkBox::new(Orientation::Horizontal, 4);
-                row.add_css_class("policy-row");
-                row.set_margin_start((node.depth as i32) * 18);
+                for node in policies.nodes.iter().filter(|n| n.section == sec.title) {
+                    rendered_node_lines.push(node.line_index);
+                    append_policy_node_row(
+                        &widgets.policies_list,
+                        node,
+                        edit_mode,
+                        state,
+                        widgets,
+                    );
+                }
+            }
 
-                let display_text = strip_simple_md_bold(&node.text);
-                let cb_text = if node.depth > 0 {
-                    format!("└ {display_text}")
-                } else {
-                    display_text
-                };
-                let cb = make_check_button(&cb_text, node.checked);
-                let st = state.clone();
-                let w = widgets.clone();
-                let li = node.line_index;
-                cb.connect_toggled(move |btn| {
-                    let checked = btn.is_active();
-                    let td = st.borrow().config.resolved_trails_dir();
-                    if let Ok(mut pf) = PoliciesFile::load(&td) {
-                        let changed = pf.toggle_by_line(li, checked);
-                        if pf.save().is_ok() {
-                            if !checked && changed > 1 {
-                                st.borrow_mut().prune_notice = Some(format!(
-                                    "已破条剪枝：级联取消 {} 个子节点",
-                                    changed - 1
-                                ));
-                            } else {
-                                st.borrow_mut().prune_notice = None;
-                            }
-                            refresh_check_lists(&st, &w);
+            // 兜底渲染不属于任何 H2 链的孤立节点
+            for node in &policies.nodes {
+                if !rendered_node_lines.contains(&node.line_index) {
+                    append_policy_node_row(
+                        &widgets.policies_list,
+                        node,
+                        edit_mode,
+                        state,
+                        widgets,
+                    );
+                }
+            }
+
+            if edit_mode {
+                let sections = policies.sections();
+                let short_labels: Vec<String> = sections
+                    .iter()
+                    .map(|sec| {
+                        let short = sec.split(['（', '(']).next().unwrap_or(sec).trim();
+                        truncate_chars(short, 10)
+                    })
+                    .collect();
+                let refs: Vec<&str> = short_labels.iter().map(String::as_str).collect();
+                let dd = DropDown::new(Some(StringList::new(&refs)), gtk4::Expression::NONE);
+
+                let add_root_row = GtkBox::new(Orientation::Horizontal, 6);
+                add_root_row.set_margin_top(8);
+                let entry = Entry::new();
+                entry.set_placeholder_text(Some("新增根国策节点…"));
+                entry.set_hexpand(true);
+                let add_btn = Button::with_label("添加");
+                add_btn.add_css_class("action-btn");
+
+                let do_add_root = {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let e = entry.clone();
+                    let dd_c = dd.clone();
+                    let secs = sections.clone();
+                    Rc::new(move || {
+                        flush_inline_edits(&st);
+                        let txt = e.text().trim().to_string();
+                        if txt.is_empty() {
+                            return;
                         }
-                    }
-                });
-                row.append(&cb);
-                widgets.policies_list.append(&row);
+                        let sec = secs.get(dd_c.selected() as usize).map(String::as_str);
+                        let td = st.borrow().config.resolved_trails_dir();
+                        if let Ok(mut pf) = PoliciesFile::load(&td) {
+                            if pf.add_root_in_section(sec, &txt) && pf.save().is_ok() {
+                                st.borrow_mut().prune_notice = None;
+                                refresh_check_lists(&st, &w);
+                            }
+                        }
+                    })
+                };
+                {
+                    let f = do_add_root.clone();
+                    add_btn.connect_clicked(move |_| f());
+                }
+                entry.connect_activate(move |_| do_add_root());
+
+                add_root_row.append(&dd);
+                add_root_row.append(&entry);
+                add_root_row.append(&add_btn);
+                widgets.policies_list.append(&add_root_row);
+
+                // 新建国策链
+                let add_sec_row = GtkBox::new(Orientation::Horizontal, 6);
+                add_sec_row.set_margin_top(4);
+                let sec_entry = Entry::new();
+                sec_entry.set_placeholder_text(Some("新建一条国策链标题…"));
+                sec_entry.set_hexpand(true);
+                let sec_add_btn = Button::with_label("+ 新链");
+                sec_add_btn.add_css_class("action-btn");
+                let do_add_sec = {
+                    let st = state.clone();
+                    let w = widgets.clone();
+                    let e = sec_entry.clone();
+                    Rc::new(move || {
+                        flush_inline_edits(&st);
+                        let txt = e.text().trim().to_string();
+                        if txt.is_empty() {
+                            return;
+                        }
+                        let td = st.borrow().config.resolved_trails_dir();
+                        if let Ok(mut pf) = PoliciesFile::load(&td) {
+                            if pf.add_section(&txt) && pf.save().is_ok() {
+                                st.borrow_mut().prune_notice = None;
+                                refresh_check_lists(&st, &w);
+                            }
+                        }
+                    })
+                };
+                {
+                    let f = do_add_sec.clone();
+                    sec_add_btn.connect_clicked(move |_| f());
+                }
+                sec_entry.connect_activate(move |_| do_add_sec());
+                add_sec_row.append(&sec_entry);
+                add_sec_row.append(&sec_add_btn);
+                widgets.policies_list.append(&add_sec_row);
             }
         }
         Err(err) => {
@@ -1987,9 +3136,183 @@ fn refresh_check_lists(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
     }
 }
 
+fn append_policy_node_row(
+    parent: &GtkBox,
+    node: &crate::trails::PolicyNode,
+    edit_mode: bool,
+    state: &Rc<RefCell<SharedUi>>,
+    widgets: &UiWidgets,
+) {
+    let node_box = GtkBox::new(Orientation::Vertical, 4);
+    let row = GtkBox::new(Orientation::Horizontal, 4);
+    row.add_css_class("policy-row");
+    row.set_margin_start((node.depth as i32) * 18);
+
+    if node.depth > 0 {
+        let branch = Label::new(Some("└"));
+        branch.add_css_class("tree-branch");
+        branch.set_valign(Align::Center);
+        row.append(&branch);
+    }
+
+    if edit_mode {
+        let cb = CheckButton::new();
+        cb.set_active(node.checked);
+        {
+            let st = state.clone();
+            let w = widgets.clone();
+            let li = node.line_index;
+            cb.connect_toggled(move |btn| {
+                flush_inline_edits(&st);
+                let checked = btn.is_active();
+                let td = st.borrow().config.resolved_trails_dir();
+                if let Ok(mut pf) = PoliciesFile::load(&td) {
+                    let changed = pf.toggle_by_line(li, checked);
+                    if pf.save().is_ok() {
+                        if !checked && changed > 1 {
+                            st.borrow_mut().prune_notice = Some(format!(
+                                "已破条剪枝：级联取消 {} 个子节点",
+                                changed - 1
+                            ));
+                        } else {
+                            st.borrow_mut().prune_notice = None;
+                        }
+                        refresh_check_lists(&st, &w);
+                    }
+                }
+            });
+        }
+
+        let entry = Entry::new();
+        entry.add_css_class("inline-edit");
+        entry.set_text(&node.text);
+        entry.set_hexpand(true);
+        {
+            let st = state.clone();
+            let li = node.line_index;
+            bind_inline_auto_save(state, FlushScope::Check, &entry, node.text.clone(), false, move |_, new_txt| {
+                let td = st.borrow().config.resolved_trails_dir();
+                if let Ok(mut pf) = PoliciesFile::load(&td) {
+                    return pf.edit_node_by_line(li, new_txt) && pf.save().is_ok();
+                }
+                false
+            });
+        }
+
+        let add_child_slot = GtkBox::new(Orientation::Horizontal, 6);
+        add_child_slot.set_margin_start(((node.depth + 1) as i32) * 18);
+        add_child_slot.set_visible(false);
+
+        let add_child_btn = Button::with_label("+子");
+        add_child_btn.add_css_class("pool-add-btn");
+        add_child_btn.set_tooltip_text(Some("在此国策下新增子节点"));
+        {
+            let st = state.clone();
+            let w = widgets.clone();
+            let slot = add_child_slot.clone();
+            let li = node.line_index;
+            add_child_btn.connect_clicked(move |_| {
+                flush_inline_edits(&st);
+                slot.set_visible(true);
+                let st_s = st.clone();
+                let w_s = w.clone();
+                let st_c = st.clone();
+                let w_c = w.clone();
+                enter_inline_edit(
+                    &slot,
+                    "",
+                    move |new_text| {
+                        let td = st_s.borrow().config.resolved_trails_dir();
+                        if let Ok(mut pf) = PoliciesFile::load(&td) {
+                            if pf.add_child_by_line(li, &new_text) && pf.save().is_ok() {
+                                st_s.borrow_mut().prune_notice = None;
+                                refresh_check_lists(&st_s, &w_s);
+                            }
+                        }
+                    },
+                    move || refresh_check_lists(&st_c, &w_c),
+                );
+            });
+        }
+
+        let del_btn = make_icon_button(
+            "window-close-symbolic",
+            18,
+            "icon-danger-btn",
+            "删除此国策节点及其子节点",
+        );
+        {
+            let st = state.clone();
+            let w = widgets.clone();
+            let li = node.line_index;
+            del_btn.connect_clicked(move |_| {
+                flush_inline_edits(&st);
+                let td = st.borrow().config.resolved_trails_dir();
+                if let Ok(mut pf) = PoliciesFile::load(&td) {
+                    let removed = pf.remove_subtree_by_line(li);
+                    if removed > 0 && pf.save().is_ok() {
+                        st.borrow_mut().prune_notice = if removed > 1 {
+                            Some(format!("已删除该国策及 {} 个子节点", removed - 1))
+                        } else {
+                            None
+                        };
+                        refresh_check_lists(&st, &w);
+                    }
+                }
+            });
+        }
+
+        row.append(&cb);
+        row.append(&entry);
+        row.append(&add_child_btn);
+        row.append(&del_btn);
+        node_box.append(&row);
+        node_box.append(&add_child_slot);
+    } else {
+        let display_text = strip_simple_md_bold(&node.text);
+        let cb = make_check_button(&display_text, node.checked);
+        cb.set_hexpand(true);
+        {
+            let st = state.clone();
+            let w = widgets.clone();
+            let li = node.line_index;
+            cb.connect_toggled(move |btn| {
+                let checked = btn.is_active();
+                let td = st.borrow().config.resolved_trails_dir();
+                if let Ok(mut pf) = PoliciesFile::load(&td) {
+                    let changed = pf.toggle_by_line(li, checked);
+                    if pf.save().is_ok() {
+                        if !checked && changed > 1 {
+                            st.borrow_mut().prune_notice = Some(format!(
+                                "已破条剪枝：级联取消 {} 个子节点",
+                                changed - 1
+                            ));
+                        } else {
+                            st.borrow_mut().prune_notice = None;
+                        }
+                        refresh_check_lists(&st, &w);
+                    }
+                }
+            });
+        }
+        row.append(&cb);
+        node_box.append(&row);
+    }
+
+    parent.append(&node_box);
+}
+
 fn refresh_record(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
-    let trails_dir = state.borrow().config.resolved_trails_dir();
-    let today = Local::now().date_naive();
+    state.borrow_mut().record_flushes.clear();
+    let (trails_dir, day_start_hour, edit_mode) = {
+        let s = state.borrow();
+        (
+            s.config.resolved_trails_dir(),
+            s.config.day_start_hour(),
+            s.edit_mode,
+        )
+    };
+    let today = logical_today(day_start_hour);
     let routines = RoutinesFile::load(&trails_dir)
         .map(|r| r.items)
         .unwrap_or_default();
@@ -1997,7 +3320,8 @@ fn refresh_record(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
         .map(|d| d.records())
         .unwrap_or_default();
 
-    if let Some(msg) = state.borrow().record_notice.clone() {
+    let msg = state.borrow().record_notice.clone();
+    if let Some(msg) = msg {
         widgets.record_notice_label.set_text(&msg);
     } else {
         widgets.record_notice_label.set_text("");
@@ -2012,22 +3336,141 @@ fn refresh_record(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
         return;
     }
 
-    for entry in records.into_iter().rev() {
-        let card = GtkBox::new(Orientation::Vertical, 4);
+    for (record_idx, entry) in records.into_iter().enumerate().rev() {
+        let card = GtkBox::new(Orientation::Vertical, 6);
         card.add_css_class("record-card");
-        if let Some(t) = entry.time {
-            let tl = Label::new(Some(&t));
-            tl.add_css_class("record-time");
-            tl.set_halign(Align::Start);
-            card.append(&tl);
+
+        if edit_mode {
+            let hdr_row = GtkBox::new(Orientation::Horizontal, 6);
+            let time_init = entry.time.clone().unwrap_or_default();
+            let time_entry = Entry::new();
+            time_entry.add_css_class("inline-time-edit");
+            time_entry.set_width_chars(6);
+            time_entry.set_max_width_chars(8);
+            time_entry.set_placeholder_text(Some("HH:MM"));
+            time_entry.set_text(&time_init);
+
+            let sp = GtkBox::new(Orientation::Horizontal, 0);
+            sp.set_hexpand(true);
+
+            let del_btn = make_icon_button(
+                "window-close-symbolic",
+                18,
+                "icon-danger-btn",
+                "删除此条记录",
+            );
+            {
+                let st = state.clone();
+                let w = widgets.clone();
+                del_btn.connect_clicked(move |_| {
+                    flush_inline_edits(&st);
+                    if with_today_daily(&st.borrow(), |d| {
+                        d.remove_record_by_index(record_idx);
+                        d.save()
+                    })
+                    .is_ok()
+                    {
+                        refresh_record(&st, &w);
+                    }
+                });
+            }
+
+            hdr_row.append(&time_entry);
+            hdr_row.append(&sp);
+            hdr_row.append(&del_btn);
+            card.append(&hdr_row);
+
+            let tv = TextView::new();
+            tv.add_css_class("inline-record-edit");
+            tv.set_wrap_mode(WrapMode::WordChar);
+            tv.set_hexpand(true);
+            tv.buffer().set_text(&entry.text);
+            card.append(&tv);
+
+            let last_saved = Rc::new(RefCell::new((time_init, entry.text.clone())));
+            let st_s = state.clone();
+            let te_c = time_entry.clone();
+            let tv_c = tv.clone();
+            let ls_c = last_saved.clone();
+            let save_rec: Rc<dyn Fn()> = Rc::new(move || {
+                let new_time = te_c.text().trim().to_string();
+                let buf = tv_c.buffer();
+                let new_body = buf
+                    .text(&buf.start_iter(), &buf.end_iter(), false)
+                    .trim()
+                    .to_string();
+                if new_body.is_empty() {
+                    return;
+                }
+                let prev = ls_c.borrow().clone();
+                if prev.0 == new_time && prev.1 == new_body {
+                    return;
+                }
+                let t_opt = if new_time.is_empty() {
+                    None
+                } else {
+                    Some(new_time.as_str())
+                };
+                if with_today_daily(&st_s.borrow(), |d| {
+                    d.edit_record_by_index(record_idx, t_opt, &new_body);
+                    d.save()
+                })
+                .is_ok()
+                {
+                    *ls_c.borrow_mut() = (new_time, new_body);
+                }
+            });
+
+            {
+                let f = save_rec.clone();
+                time_entry.connect_activate(move |_| f());
+            }
+            let te_focus = EventControllerFocus::new();
+            {
+                let f = save_rec.clone();
+                te_focus.connect_leave(move |_| f());
+            }
+            time_entry.add_controller(te_focus);
+
+            let tv_focus = EventControllerFocus::new();
+            {
+                let f = save_rec.clone();
+                tv_focus.connect_leave(move |_| f());
+            }
+            tv.add_controller(tv_focus);
+
+            let tv_key = EventControllerKey::new();
+            tv_key.set_propagation_phase(PropagationPhase::Capture);
+            {
+                let f = save_rec.clone();
+                tv_key.connect_key_pressed(move |_, keyval, _, modifiers| {
+                    let is_enter = keyval == gdk::Key::Return || keyval == gdk::Key::KP_Enter;
+                    if is_enter && modifiers.contains(gdk::ModifierType::CONTROL_MASK) {
+                        f();
+                        return glib::Propagation::Stop;
+                    }
+                    glib::Propagation::Proceed
+                });
+            }
+            tv.add_controller(tv_key);
+
+            state.borrow_mut().record_flushes.push(save_rec);
+        } else {
+            if let Some(t) = entry.time {
+                let tl = Label::new(Some(&t));
+                tl.add_css_class("record-time");
+                tl.set_halign(Align::Start);
+                card.append(&tl);
+            }
+            let body = Label::new(Some(&entry.text));
+            body.add_css_class("record-text");
+            body.set_halign(Align::Start);
+            body.set_xalign(0.0);
+            body.set_wrap(true);
+            body.set_selectable(true);
+            card.append(&body);
         }
-        let body = Label::new(Some(&entry.text));
-        body.add_css_class("record-text");
-        body.set_halign(Align::Start);
-        body.set_xalign(0.0);
-        body.set_wrap(true);
-        body.set_selectable(true);
-        card.append(&body);
+
         widgets.record_list.append(&card);
     }
 }
@@ -2040,7 +3483,8 @@ where
     let routines = RoutinesFile::load(&trails_dir)
         .map(|r| r.items)
         .unwrap_or_default();
-    let mut daily = DailyFile::load_or_create(&trails_dir, Local::now().date_naive(), &routines)?;
+    let today = logical_today(state.config.day_start_hour());
+    let mut daily = DailyFile::load_or_create(&trails_dir, today, &routines)?;
     f(&mut daily)
 }
 

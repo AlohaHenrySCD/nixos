@@ -8,13 +8,12 @@ mod trails;
 mod ui;
 
 use anyhow::Result;
-use chrono::Local;
 use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::config::AppPaths;
 use crate::ipc::{send_daemon_request_sync, DaemonRequest};
 use crate::logic::Tab;
-use crate::screentime::{format_duration_compact, ScreentimeDb};
+use crate::screentime::{format_duration_compact, logical_today, ScreentimeDb};
 use crate::trails::{DailyFile, RoutinesFile};
 
 #[derive(Parser)]
@@ -37,6 +36,15 @@ enum Commands {
         /// 初始打开的标签页
         #[arg(long, value_enum, default_value_t = TabArg::Check)]
         tab: TabArg,
+        /// 若窗口已打开则直接关闭收回
+        #[arg(long)]
+        toggle: bool,
+        /// 若窗口已在同一标签页打开则关闭，否则切到该标签页
+        #[arg(long)]
+        toggle_same_tab: bool,
+        /// 以全屏遮罩背景方式启动（核心卡片保持 680x760 居中，供锁屏/开机等被动触发使用）
+        #[arg(long)]
+        fullscreen: bool,
     },
     /// 输出今日屏幕使用时间、聚焦任务与日常完成度
     Status {
@@ -89,7 +97,21 @@ fn main() -> Result<()> {
             let rt = tokio::runtime::Runtime::new()?;
             rt.block_on(daemon::run_daemon(paths, config))
         }
-        Commands::Open { tab } => ui::run_ui(paths, config, tab.into()),
+        Commands::Open {
+            tab,
+            toggle,
+            toggle_same_tab,
+            fullscreen,
+        } => {
+            let mode = if toggle {
+                ui::OpenMode::ToggleAny
+            } else if toggle_same_tab {
+                ui::OpenMode::ToggleSameTab
+            } else {
+                ui::OpenMode::Focus
+            };
+            ui::run_ui(paths, config, tab.into(), mode, fullscreen)
+        }
         Commands::Status { json } => run_status(&paths, &config, json),
         Commands::Unlock { respect_cooldown } => run_unlock(&paths, &config, !respect_cooldown),
         Commands::ValidateCss => {
@@ -108,12 +130,13 @@ fn main() -> Result<()> {
 }
 
 fn run_status(paths: &AppPaths, config: &config::Config, as_json: bool) -> Result<()> {
-    let today = Local::now().date_naive();
+    let day_start_hour = config.day_start_hour();
+    let today = logical_today(day_start_hour);
     let daemon_resp = send_daemon_request_sync(&paths.daemon_sock, &DaemonRequest::Status).ok();
     let live = daemon_resp.as_ref().and_then(|r| r.live_session.clone());
 
     let db = ScreentimeDb::open(&paths.screentime_db)?;
-    let summary = db.query_day(today, live.as_ref())?;
+    let summary = db.query_day(today, day_start_hour, live.as_ref())?;
 
     let trails_dir = config.resolved_trails_dir();
     let routines_def = RoutinesFile::load(&trails_dir)
@@ -181,10 +204,11 @@ fn run_unlock(paths: &AppPaths, config: &config::Config, bypass_cooldown: bool) 
         }
         Err(_) => {
             // 守护进程未运行时的本地兜底：按今日是否已规划直接拉起界面
-            let planned = daemon::is_today_planned(&config.resolved_trails_dir());
+            let planned =
+                daemon::is_today_planned(&config.resolved_trails_dir(), config.day_start_hour());
             let tab = if planned { Tab::Check } else { Tab::Plan };
             println!("守护进程未运行，直接打开 {} 页", tab.as_str());
-            ui::run_ui(paths.clone(), config.clone(), tab)
+            ui::run_ui(paths.clone(), config.clone(), tab, ui::OpenMode::Focus, true)
         }
     }
 }
@@ -198,11 +222,11 @@ mod tests {
     use crate::logic::{is_sleep_jump, RhythmAction, RhythmStateMachine, Tab};
     use crate::niri::NiriWindowState;
     use crate::screentime::{
-        local_midnight_ts, split_interval_by_local_day, ActiveSessionTracker, ActiveWindow,
-        LiveSession, ScreentimeDb,
+        local_day_start_ts, local_midnight_ts, logical_date_for_ts, split_interval_by_local_day,
+        ActiveSessionTracker, ActiveWindow, LiveSession, ScreentimeDb,
     };
     use crate::trails::{
-        previous_day_incomplete_focus, DailyFile, EventsFile, PoliciesFile,
+        previous_day_incomplete_focus, DailyFile, EventsFile, PoliciesFile, RoutinesFile,
     };
 
     #[test]
@@ -219,19 +243,44 @@ mod tests {
         assert_eq!(inc[0].text, "订票");
 
         ev.set_checked(inc[0].line_index, true);
+        ev.edit_item(inc[1].line_index, "配新眼镜");
         ev.add_item(Some("进行中"), "买耳机");
         ev.save().unwrap();
 
         let reloaded = std::fs::read_to_string(&path).unwrap();
         assert!(reloaded.contains("> 顶部说明"));
         assert!(reloaded.contains("- [x] 订票"));
-        assert!(reloaded.contains("- [ ] 眼镜"));
+        assert!(reloaded.contains("- [ ] 配新眼镜"));
+        assert!(!reloaded.contains("- [ ] 眼镜"));
         assert!(reloaded.contains("- [ ] 买耳机"));
         assert!(reloaded.contains("- [x] 旧事项"));
         // 应插在 `### 回家` 子标题之前，而不是混进 `### 回家` 下
         let buy_pos = reloaded.find("- [ ] 买耳机").unwrap();
         let home_pos = reloaded.find("### 回家").unwrap();
         assert!(buy_pos < home_pos);
+
+        // 删除条目测试
+        let mut ev2 = EventsFile::load(dir.path()).unwrap();
+        let buy_line = ev2
+            .incomplete_items()
+            .into_iter()
+            .find(|i| i.text == "买耳机")
+            .unwrap()
+            .line_index;
+        assert!(ev2.remove_item(buy_line));
+        ev2.save().unwrap();
+        let reloaded2 = std::fs::read_to_string(&path).unwrap();
+        assert!(!reloaded2.contains("买耳机"));
+        assert!(reloaded2.contains("- [ ] 配新眼镜"));
+
+        // 编辑/新建/删除事件池分组标题
+        let hs = ev2.headings();
+        assert!(ev2.edit_heading_by_line(hs[0].line_index, "进行中（改）"));
+        assert!(ev2.add_section("新分类"));
+        assert!(ev2.sections().contains(&"新分类".to_string()));
+        let new_h = ev2.headings().into_iter().find(|h| h.title == "新分类").unwrap();
+        assert!(ev2.remove_heading_section_by_line(new_h.line_index));
+        assert!(!ev2.sections().contains(&"新分类".to_string()));
     }
 
     #[test]
@@ -318,9 +367,19 @@ mod tests {
         assert_eq!(recs[0].time.as_deref(), Some("09:15"));
         assert_eq!(recs[0].text, "第一行思考\n第二行补充");
 
-        // 删除聚焦项
+        // 编辑与删除记录
         let mut d_del = reloaded;
+        assert!(d_del.edit_record_by_index(0, Some("09:20"), "改写第一行\n改写第二行"));
+        let recs2 = d_del.records();
+        assert_eq!(recs2[0].time.as_deref(), Some("09:20"));
+        assert_eq!(recs2[0].text, "改写第一行\n改写第二行");
+        assert!(d_del.remove_record_by_index(0));
+        assert!(d_del.records().is_empty());
+
+        // 编辑与删除聚焦项
         let fi = d_del.focus_items()[0].line_index;
+        assert!(d_del.edit_focus(fi, "改写后的数学题"));
+        assert_eq!(d_del.focus_items()[0].text, "改写后的数学题");
         assert!(d_del.remove_focus(fi));
         assert!(!d_del.is_planned());
     }
@@ -388,7 +447,7 @@ mod tests {
         )
         .unwrap();
 
-        let s1 = db.query_day(d1, None).unwrap();
+        let s1 = db.query_day(d1, 0, None).unwrap();
         assert_eq!(s1.total_seconds, 600);
         assert_eq!(s1.buckets[0].bucket, "Terminal");
         assert_eq!(s1.segments.len(), 1);
@@ -401,13 +460,41 @@ mod tests {
             title: "~/dev".to_string(),
             bucket: "Terminal".to_string(),
         };
-        let s2 = db.query_day(d2, Some(&live)).unwrap();
+        let s2 = db.query_day(d2, 0, Some(&live)).unwrap();
         assert_eq!(s2.total_seconds, 300 + 1200 + 120);
         assert_eq!(s2.buckets[0].bucket, "YouTube");
         assert_eq!(s2.buckets[0].seconds, 1200);
         assert_eq!(s2.buckets[1].bucket, "Terminal");
         assert_eq!(s2.buckets[1].seconds, 420);
         assert_eq!(s2.segments.len(), 3);
+    }
+
+    #[test]
+    fn logical_day_starts_at_six_am() {
+        let d1 = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let d2 = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let d1_06 = local_day_start_ts(d1, 6);
+        let d2_00 = local_midnight_ts(d2);
+        let d2_06 = local_day_start_ts(d2, 6);
+
+        // 05:59 仍归前一天；06:00 归当天；次日 01:30 归当天
+        assert_eq!(logical_date_for_ts(d1_06 - 60, 6), NaiveDate::from_ymd_opt(2026, 12, 23).unwrap());
+        assert_eq!(logical_date_for_ts(d1_06, 6), d1);
+        assert_eq!(logical_date_for_ts(d2_00 + 5400, 6), d1);
+        assert_eq!(logical_date_for_ts(d2_06, 6), d2);
+
+        let db = ScreentimeDb::open_in_memory().unwrap();
+        // 次日 01:00 -> 01:30 应计入 d1 的逻辑天（偏移 19h -> 19.5h）
+        db.insert_interval(d2_00 + 3600, d2_00 + 5400, "kitty", "late night", "Terminal")
+            .unwrap();
+        let s1 = db.query_day(d1, 6, None).unwrap();
+        assert_eq!(s1.total_seconds, 1800);
+        assert_eq!(s1.segments.len(), 1);
+        assert!((s1.segments[0].start_sec_of_day - 19.0 * 3600.0).abs() < 1.0);
+        assert!((s1.segments[0].end_sec_of_day - 19.5 * 3600.0).abs() < 1.0);
+
+        let s2 = db.query_day(d2, 6, None).unwrap();
+        assert_eq!(s2.total_seconds, 0);
     }
 
     #[test]
@@ -431,7 +518,7 @@ mod tests {
         tracker.flush(t0 + 60).unwrap();
         tracker.pause(t0 + 90).unwrap();
         // 锁屏期间不应累计
-        let s = tracker.db().query_day(d, None).unwrap();
+        let s = tracker.db().query_day(d, 0, None).unwrap();
         assert_eq!(s.total_seconds, 90);
         assert_eq!(s.segments.len(), 1);
     }
@@ -512,5 +599,59 @@ mod tests {
                 RhythmAction::OpenUi { tab: Tab::Check }
             ]
         );
+    }
+
+    #[test]
+    fn routines_and_policies_edit_mode_mutations() {
+        let dir = TempDir::new().unwrap();
+        let mut rf = RoutinesFile::load(dir.path()).unwrap();
+        assert_eq!(rf.items.len(), 3);
+        assert!(rf.add_item("晚上拉伸 5 分钟"));
+        assert!(!rf.add_item("晚上拉伸 5 分钟"));
+        assert!(rf.edit_item_by_text("晚上拉伸 5 分钟", "睡前拉伸 10 分钟"));
+        rf.save().unwrap();
+
+        let rf2 = RoutinesFile::load(dir.path()).unwrap();
+        assert!(rf2.items.contains(&"睡前拉伸 10 分钟".to_string()));
+        let mut rf3 = rf2;
+        assert!(rf3.remove_item_by_text("睡前拉伸 10 分钟"));
+        rf3.save().unwrap();
+        assert_eq!(RoutinesFile::load(dir.path()).unwrap().items.len(), 3);
+
+        // Policies: freeze / add_root / add_child / edit / remove_subtree
+        let raw = "# RSIP 国策树\n\n> 当前冻结：无\n\n## 晚间稳态链\n- [x] 根A\n  - [ ] 子A1\n";
+        let mut pf = PoliciesFile::from_markdown(dir.path().join("policies.md"), raw);
+        pf.set_freeze_status("晚间链冻到 12-26");
+        assert_eq!(pf.freeze_status, "晚间链冻到 12-26");
+
+        let root_a_line = pf.nodes[0].line_index;
+        assert!(pf.add_child_by_line(root_a_line, "子A2"));
+        assert_eq!(pf.nodes.len(), 3);
+        assert_eq!(pf.nodes[2].text, "子A2");
+        assert_eq!(pf.nodes[2].depth, 1);
+
+        let a2_line = pf.nodes[2].line_index;
+        assert!(pf.edit_node_by_line(a2_line, "子A2改"));
+        assert_eq!(pf.nodes[2].text, "子A2改");
+
+        assert!(pf.add_root_in_section(Some("日间启动链"), "根B"));
+        assert_eq!(pf.nodes.len(), 4);
+        assert_eq!(pf.nodes[3].section, "日间启动链");
+
+        // 删除根A 应连同子A1、子A2改 一起移除
+        let root_a_line2 = pf.nodes[0].line_index;
+        assert_eq!(pf.remove_subtree_by_line(root_a_line2), 3);
+        assert_eq!(pf.nodes.len(), 1);
+        assert_eq!(pf.nodes[0].text, "根B");
+
+        // 修改国策链标题、新建链、删除链
+        let sec_line = pf.sections_meta[0].line_index;
+        assert!(pf.edit_section_by_line(sec_line, "晚间链（已改名）"));
+        assert_eq!(pf.sections_meta[0].title, "晚间链（已改名）");
+        assert!(pf.add_section("学习专注链"));
+        assert!(pf.sections().contains(&"学习专注链".to_string()));
+        let new_sec_line = pf.sections_meta.last().unwrap().line_index;
+        assert!(pf.remove_section_by_line(new_sec_line));
+        assert!(!pf.sections().contains(&"学习专注链".to_string()));
     }
 }

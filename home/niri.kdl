@@ -340,8 +340,8 @@ binds {
     }
     Mod+B hotkey-overlay-title="Run an Application: chromium" { spawn "chromium"; }
     Mod+G hotkey-overlay-title="Run an Application: kazumi" { spawn "kazumi"; }
-    Mod+N hotkey-overlay-title="Open Reminder (Check)" { spawn "reminder" "open" "--tab" "check"; }
-    Mod+Shift+N hotkey-overlay-title="Open Reminder (Record)" { spawn "reminder" "open" "--tab" "record"; }
+    Mod+N hotkey-overlay-title="Toggle Reminder (Check)" { spawn "reminder" "open" "--tab" "check" "--toggle"; }
+    Mod+Shift+N hotkey-overlay-title="Toggle Reminder (Record)" { spawn "reminder" "open" "--tab" "record" "--toggle-same-tab"; }
     Super+Alt+L hotkey-overlay-title="Lock the Screen: swaylock" { spawn "swaylock"; }
 
     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.

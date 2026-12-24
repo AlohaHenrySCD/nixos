@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub struct Config {
     #[serde(default = "default_trails_dir")]
     pub trails_dir: String,
+    #[serde(default = "default_day_start_hour")]
+    pub day_start_hour: u32,
     #[serde(default = "default_hourly_reminder_minutes")]
     pub hourly_reminder_minutes: u64,
     #[serde(default = "default_unlock_cooldown_seconds")]
@@ -79,6 +81,10 @@ fn default_true() -> bool {
 
 fn default_trails_dir() -> String {
     "~/Documents/obsidian/trails".to_string()
+}
+
+fn default_day_start_hour() -> u32 {
+    6
 }
 
 fn default_hourly_reminder_minutes() -> u64 {
@@ -182,6 +188,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             trails_dir: default_trails_dir(),
+            day_start_hour: default_day_start_hour(),
             hourly_reminder_minutes: default_hourly_reminder_minutes(),
             unlock_cooldown_seconds: default_unlock_cooldown_seconds(),
             app_aliases: default_app_aliases(),
@@ -196,6 +203,9 @@ pub fn default_config_toml() -> &'static str {
 
 # Obsidian trails 目录路径
 trails_dir = "~/Documents/obsidian/trails"
+
+# 一天的起始小时（0-23，默认 6 表示 06:00 到次日 06:00 算作同一天）
+day_start_hour = 6
 
 # 连续未锁屏使用多少分钟后发送桌面提醒
 hourly_reminder_minutes = 60
@@ -256,6 +266,10 @@ label = "GitHub"
 impl Config {
     pub fn resolved_trails_dir(&self) -> PathBuf {
         expand_tilde(&self.trails_dir)
+    }
+
+    pub fn day_start_hour(&self) -> u32 {
+        self.day_start_hour % 24
     }
 
     pub fn compile_title_rules(&self) -> Vec<CompiledTitleRule> {

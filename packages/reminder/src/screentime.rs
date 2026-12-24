@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use chrono::{Local, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+use chrono::{Local, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike};
 use rusqlite::{params, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
@@ -131,8 +131,13 @@ impl ScreentimeDb {
         Ok(())
     }
 
-    pub fn query_day(&self, date: NaiveDate, live: Option<&LiveSession>) -> Result<DaySummary> {
-        let (day_start, day_end) = local_day_bounds(date);
+    pub fn query_day(
+        &self,
+        date: NaiveDate,
+        day_start_hour: u32,
+        live: Option<&LiveSession>,
+    ) -> Result<DaySummary> {
+        let (day_start, day_end) = logical_day_bounds(date, day_start_hour);
         let mut stmt = self.conn.prepare(
             "SELECT start_ts, end_ts, app_id, title, bucket
              FROM intervals
@@ -247,8 +252,9 @@ fn clip_segment(
     })
 }
 
-pub fn local_midnight_ts(date: NaiveDate) -> i64 {
-    let naive = NaiveDateTime::new(date, NaiveTime::from_hms_opt(0, 0, 0).expect("valid time"));
+pub fn local_day_start_ts(date: NaiveDate, day_start_hour: u32) -> i64 {
+    let h = day_start_hour % 24;
+    let naive = NaiveDateTime::new(date, NaiveTime::from_hms_opt(h, 0, 0).expect("valid time"));
     match Local.from_local_datetime(&naive) {
         LocalResult::Single(dt) => dt.timestamp(),
         LocalResult::Ambiguous(dt, _) => dt.timestamp(),
@@ -256,11 +262,20 @@ pub fn local_midnight_ts(date: NaiveDate) -> i64 {
     }
 }
 
-pub fn local_day_bounds(date: NaiveDate) -> (i64, i64) {
-    let start = local_midnight_ts(date);
+#[cfg(test)]
+pub fn local_midnight_ts(date: NaiveDate) -> i64 {
+    local_day_start_ts(date, 0)
+}
+
+pub fn logical_day_bounds(date: NaiveDate, day_start_hour: u32) -> (i64, i64) {
+    let start = local_day_start_ts(date, day_start_hour);
     let next_date = date.succ_opt().unwrap_or(date);
-    let end = local_midnight_ts(next_date).max(start + 1);
+    let end = local_day_start_ts(next_date, day_start_hour).max(start + 1);
     (start, end)
+}
+
+pub fn local_day_bounds(date: NaiveDate) -> (i64, i64) {
+    logical_day_bounds(date, 0)
 }
 
 pub fn local_date_for_ts(ts: i64) -> NaiveDate {
@@ -269,6 +284,25 @@ pub fn local_date_for_ts(ts: i64) -> NaiveDate {
         .single()
         .map(|dt| dt.date_naive())
         .unwrap_or_else(|| Local::now().date_naive())
+}
+
+/// 按 `day_start_hour`（例如 6 点）归属逻辑日期：凌晨 00:00~05:59 仍算作前一天。
+pub fn logical_date_for_ts(ts: i64, day_start_hour: u32) -> NaiveDate {
+    let h = day_start_hour % 24;
+    if let Some(dt) = Local.timestamp_opt(ts, 0).single() {
+        let date = dt.date_naive();
+        if dt.hour() < h {
+            date.pred_opt().unwrap_or(date)
+        } else {
+            date
+        }
+    } else {
+        Local::now().date_naive()
+    }
+}
+
+pub fn logical_today(day_start_hour: u32) -> NaiveDate {
+    logical_date_for_ts(Local::now().timestamp(), day_start_hour)
 }
 
 pub fn split_interval_by_local_day(start_ts: i64, end_ts: i64) -> Vec<(i64, i64)> {

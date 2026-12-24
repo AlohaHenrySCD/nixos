@@ -65,7 +65,18 @@ impl DaemonResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "lowercase")]
 pub enum UiCommand {
-    Open { tab: Tab },
+    Open {
+        tab: Tab,
+        #[serde(default)]
+        fullscreen: bool,
+    },
+    Toggle {
+        tab: Tab,
+        #[serde(default)]
+        close_any_tab: bool,
+        #[serde(default)]
+        fullscreen: bool,
+    },
     Close,
 }
 

@@ -16,7 +16,7 @@ use crate::config::{AppPaths, Config};
 use crate::ipc::{DaemonRequest, DaemonResponse};
 use crate::logic::{is_sleep_jump, RhythmAction, RhythmStateMachine, Tab};
 use crate::niri;
-use crate::screentime::{ActiveSessionTracker, ScreentimeDb};
+use crate::screentime::{logical_today, ActiveSessionTracker, ScreentimeDb};
 use crate::trails::DailyFile;
 
 struct SharedDaemonState {
@@ -96,7 +96,7 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
     let mut last_mono = Instant::now();
     let mut secs_since_flush = 0u64;
 
-    // 初始化锁屏状态；若开机/登录时未锁屏且今日尚未规划，稍等 Niri 稳定后自动打开 Plan 页
+    // 初始化锁屏状态；若启动时未锁屏且今日尚未规划，稍等 Niri 稳定后自动打开全屏 Plan 页
     let open_plan_on_startup = {
         let initially_locked = is_swaylock_running(current_uid);
         let mut st = shared.lock().await;
@@ -105,7 +105,7 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
             let _ = st.rhythm.on_lock_changed(true, now_ts, false);
             let _ = st.tracker.pause(now_ts);
             false
-        } else if !is_today_planned(&st.config.resolved_trails_dir()) {
+        } else if !is_today_planned(&st.config.resolved_trails_dir(), st.config.day_start_hour()) {
             let _ = st.rhythm.on_manual_unlock(now_ts, false, true);
             true
         } else {
@@ -113,10 +113,10 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
         }
     };
     if open_plan_on_startup {
-        tracing::info!("守护进程启动时今日尚未规划，准备自动打开 plan 页");
+        tracing::info!("守护进程启动时今日尚未规划，准备自动打开全屏 plan 页");
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(800)).await;
-            spawn_ui(Tab::Plan);
+            spawn_ui(Tab::Plan, true);
         });
     }
 
@@ -167,7 +167,7 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
                 let actions = {
                     let mut st = shared.lock().await;
                     let planned = if !sleeping {
-                        is_today_planned(&st.config.resolved_trails_dir())
+                        is_today_planned(&st.config.resolved_trails_dir(), st.config.day_start_hour())
                     } else {
                         false
                     };
@@ -183,7 +183,7 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
                             st.pending_notif_ids.remove(&id)
                         };
                         if matched && action_key == "default" {
-                            spawn_ui(Tab::Check);
+                            spawn_ui(Tab::Check, false);
                         }
                     }
                     NotifyEvent::Closed { id } => {
@@ -211,7 +211,7 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
                     let lock_changed = locked != st.rhythm.is_locked();
                     let need_plan_check = jumped || (lock_changed && !locked);
                     let planned = if need_plan_check {
-                        is_today_planned(&st.config.resolved_trails_dir())
+                        is_today_planned(&st.config.resolved_trails_dir(), st.config.day_start_hour())
                     } else {
                         false
                     };
@@ -298,7 +298,7 @@ async fn execute_actions(
             }
             RhythmAction::OpenUi { tab } => {
                 tracing::info!(tab = tab.as_str(), "解锁触发打开 UI");
-                spawn_ui(tab);
+                spawn_ui(tab, true);
             }
         }
     }
@@ -335,11 +335,12 @@ async fn handle_ipc_conn(stream: UnixStream, shared: Arc<Mutex<SharedDaemonState
         DaemonRequest::Unlock { bypass_cooldown } => {
             let tab = {
                 let mut st = shared.lock().await;
-                let planned = is_today_planned(&st.config.resolved_trails_dir());
+                let planned =
+                    is_today_planned(&st.config.resolved_trails_dir(), st.config.day_start_hour());
                 st.rhythm.on_manual_unlock(now_ts, planned, bypass_cooldown)
             };
             if let Some(tab) = tab {
-                spawn_ui(tab);
+                spawn_ui(tab, true);
                 DaemonResponse {
                     ok: true,
                     message: Some(format!("已触发解锁并打开 {} 页", tab.as_str())),
@@ -353,7 +354,7 @@ async fn handle_ipc_conn(stream: UnixStream, shared: Arc<Mutex<SharedDaemonState
             }
         }
         DaemonRequest::Open { tab } => {
-            spawn_ui(tab);
+            spawn_ui(tab, false);
             DaemonResponse {
                 ok: true,
                 message: Some(format!("已请求打开 {} 页", tab.as_str())),
@@ -372,21 +373,22 @@ async fn handle_ipc_conn(stream: UnixStream, shared: Arc<Mutex<SharedDaemonState
     Ok(())
 }
 
-pub fn is_today_planned(trails_dir: &Path) -> bool {
-    let today = Local::now().date_naive();
+pub fn is_today_planned(trails_dir: &Path, day_start_hour: u32) -> bool {
+    let today = logical_today(day_start_hour);
     if let Ok(Some(daily)) = DailyFile::load_if_exists(trails_dir, today) {
         return daily.is_planned();
     }
     false
 }
 
-fn spawn_ui(tab: Tab) {
+fn spawn_ui(tab: Tab, fullscreen: bool) {
     let exe = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("reminder"));
     let mut cmd = tokio::process::Command::new(exe);
-    cmd.arg("open")
-        .arg("--tab")
-        .arg(tab.as_str())
-        .stdin(std::process::Stdio::null())
+    cmd.arg("open").arg("--tab").arg(tab.as_str());
+    if fullscreen {
+        cmd.arg("--fullscreen");
+    }
+    cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::inherit());
     match cmd.spawn() {

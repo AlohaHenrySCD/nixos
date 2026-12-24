@@ -15,6 +15,14 @@ pub struct TaskLine {
     pub text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventHeading {
+    pub line_index: usize,
+    pub level: usize,
+    pub title: String,
+    pub full_section: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct EventsFile {
     path: PathBuf,
@@ -23,6 +31,8 @@ pub struct EventsFile {
 
 #[derive(Debug, Clone)]
 pub struct RoutinesFile {
+    path: PathBuf,
+    lines: Vec<String>,
     pub items: Vec<String>,
 }
 
@@ -37,11 +47,18 @@ pub struct PolicyNode {
     pub text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicySection {
+    pub line_index: usize,
+    pub title: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct PoliciesFile {
     path: PathBuf,
     lines: Vec<String>,
     pub freeze_status: String,
+    pub sections_meta: Vec<PolicySection>,
     pub nodes: Vec<PolicyNode>,
 }
 
@@ -132,6 +149,16 @@ fn replace_checkbox_state(line: &str, checked: bool) -> String {
     }
 }
 
+fn replace_task_text(line: &str, new_text: &str) -> Option<String> {
+    let trimmed = new_text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (_, prefix, checked, _) = parse_task_line(line)?;
+    let mark = if checked { "[x]" } else { "[ ]" };
+    Some(format!("{prefix}{mark} {trimmed}"))
+}
+
 fn split_lines_preserve(raw: &str) -> Vec<String> {
     if raw.is_empty() {
         return Vec::new();
@@ -177,6 +204,90 @@ impl EventsFile {
             out.push("进行中".to_string());
         }
         out
+    }
+
+    pub fn headings(&self) -> Vec<EventHeading> {
+        let mut out = Vec::new();
+        let mut current_h2 = String::new();
+        for (idx, line) in self.lines.iter().enumerate() {
+            if let Some((level, title)) = parse_heading(line) {
+                if level == 2 {
+                    current_h2 = title.to_string();
+                    out.push(EventHeading {
+                        line_index: idx,
+                        level: 2,
+                        title: title.to_string(),
+                        full_section: title.to_string(),
+                    });
+                } else if level == 3 {
+                    let full = if current_h2.is_empty() {
+                        title.to_string()
+                    } else {
+                        format!("{current_h2} / {title}")
+                    };
+                    out.push(EventHeading {
+                        line_index: idx,
+                        level: 3,
+                        title: title.to_string(),
+                        full_section: full,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    pub fn edit_heading_by_line(&mut self, line_index: usize, new_title: &str) -> bool {
+        let trimmed = new_title.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Some(line) = self.lines.get_mut(line_index) else {
+            return false;
+        };
+        if let Some((level, _)) = parse_heading(line) {
+            if (2..=3).contains(&level) {
+                let hashes = "#".repeat(level);
+                *line = format!("{hashes} {trimmed}");
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn add_section(&mut self, title: &str) -> bool {
+        let trimmed = title.trim();
+        if trimmed.is_empty() || self.sections().iter().any(|s| s == trimmed) {
+            return false;
+        }
+        if !self.lines.is_empty() && !self.lines.last().unwrap().trim().is_empty() {
+            self.lines.push(String::new());
+        }
+        self.lines.push(format!("## {trimmed}"));
+        true
+    }
+
+    pub fn remove_heading_section_by_line(&mut self, line_index: usize) -> bool {
+        let Some((level, _)) = self.lines.get(line_index).and_then(|l| parse_heading(l)) else {
+            return false;
+        };
+        if !(2..=3).contains(&level) {
+            return false;
+        }
+        let end = self.lines[line_index + 1..]
+            .iter()
+            .position(|l| {
+                parse_heading(l)
+                    .map(|(lvl, _)| lvl <= level)
+                    .unwrap_or(false)
+            })
+            .map(|rel| line_index + 1 + rel)
+            .unwrap_or(self.lines.len());
+        self.lines.drain(line_index..end);
+        while self.lines.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
+            self.lines.pop();
+        }
+        true
     }
 
     pub fn incomplete_items(&self) -> Vec<TaskLine> {
@@ -247,6 +358,26 @@ impl EventsFile {
         if let Some(line) = self.lines.get_mut(line_index) {
             if parse_task_line(line).is_some() {
                 *line = replace_checkbox_state(line, checked);
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn edit_item(&mut self, line_index: usize, new_text: &str) -> bool {
+        if let Some(line) = self.lines.get_mut(line_index) {
+            if let Some(updated) = replace_task_text(line, new_text) {
+                *line = updated;
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn remove_item(&mut self, line_index: usize) -> bool {
+        if let Some(line) = self.lines.get(line_index) {
+            if parse_task_line(line).is_some() {
+                self.lines.remove(line_index);
                 return true;
             }
         }
@@ -325,15 +456,73 @@ impl RoutinesFile {
         }
         let raw = fs::read_to_string(&path)
             .with_context(|| format!("读取 routines.md 失败: {}", path.display()))?;
-        let mut items = Vec::new();
-        for line in raw.lines() {
+        let lines = split_lines_preserve(&raw);
+        let mut file = Self {
+            path,
+            lines,
+            items: Vec::new(),
+        };
+        file.reparse();
+        Ok(file)
+    }
+
+    fn reparse(&mut self) {
+        self.items.clear();
+        for line in &self.lines {
             if let Some((_, _, _, text)) = parse_task_line(line) {
                 if !text.trim().is_empty() {
-                    items.push(text.trim().to_string());
+                    self.items.push(text.trim().to_string());
                 }
             }
         }
-        Ok(Self { items })
+    }
+
+    pub fn add_item(&mut self, text: &str) -> bool {
+        let trimmed = text.trim();
+        if trimmed.is_empty() || self.items.iter().any(|it| it == trimmed) {
+            return false;
+        }
+        self.lines.push(format!("- [ ] {trimmed}"));
+        self.reparse();
+        true
+    }
+
+    pub fn edit_item_by_text(&mut self, old_text: &str, new_text: &str) -> bool {
+        let old_trimmed = old_text.trim();
+        let new_trimmed = new_text.trim();
+        if new_trimmed.is_empty() {
+            return false;
+        }
+        for line in &mut self.lines {
+            if let Some((_, _, _, txt)) = parse_task_line(line) {
+                if txt.trim() == old_trimmed {
+                    if let Some(updated) = replace_task_text(line, new_trimmed) {
+                        *line = updated;
+                        self.reparse();
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    pub fn remove_item_by_text(&mut self, old_text: &str) -> bool {
+        let old_trimmed = old_text.trim();
+        if let Some(pos) = self.lines.iter().position(|line| {
+            parse_task_line(line)
+                .map(|(_, _, _, txt)| txt.trim() == old_trimmed)
+                .unwrap_or(false)
+        }) {
+            self.lines.remove(pos);
+            self.reparse();
+            return true;
+        }
+        false
+    }
+
+    pub fn save(&self) -> Result<()> {
+        write_atomic(&self.path, &join_lines_trailing_nl(&self.lines))
     }
 }
 
@@ -355,6 +544,7 @@ impl PoliciesFile {
             path,
             lines,
             freeze_status: "无".to_string(),
+            sections_meta: Vec::new(),
             nodes: Vec::new(),
         };
         file.reparse();
@@ -363,6 +553,7 @@ impl PoliciesFile {
 
     fn reparse(&mut self) {
         self.freeze_status = "无".to_string();
+        self.sections_meta.clear();
         self.nodes.clear();
 
         let mut current_section = String::new();
@@ -386,6 +577,12 @@ impl PoliciesFile {
             if let Some((level, title)) = parse_heading(line) {
                 if level >= 2 {
                     current_section = title.to_string();
+                    if level == 2 {
+                        self.sections_meta.push(PolicySection {
+                            line_index: line_idx,
+                            title: title.to_string(),
+                        });
+                    }
                     stack.clear();
                 }
                 continue;
@@ -465,6 +662,196 @@ impl PoliciesFile {
             cur = self.nodes[p].parent_index;
         }
         false
+    }
+
+    pub fn sections(&self) -> Vec<String> {
+        if self.sections_meta.is_empty() {
+            vec!["国策链".to_string()]
+        } else {
+            self.sections_meta.iter().map(|s| s.title.clone()).collect()
+        }
+    }
+
+    pub fn edit_section_by_line(&mut self, line_index: usize, new_title: &str) -> bool {
+        let trimmed = new_title.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Some(line) = self.lines.get_mut(line_index) else {
+            return false;
+        };
+        if matches!(parse_heading(line), Some((2, _))) {
+            *line = format!("## {trimmed}");
+            self.reparse();
+            return true;
+        }
+        false
+    }
+
+    pub fn add_section(&mut self, title: &str) -> bool {
+        let trimmed = title.trim();
+        if trimmed.is_empty() || self.sections_meta.iter().any(|s| s.title == trimmed) {
+            return false;
+        }
+        if !self.lines.is_empty() && !self.lines.last().unwrap().trim().is_empty() {
+            self.lines.push(String::new());
+        }
+        self.lines.push(format!("## {trimmed}"));
+        self.reparse();
+        true
+    }
+
+    pub fn remove_section_by_line(&mut self, line_index: usize) -> bool {
+        let Some(line) = self.lines.get(line_index) else {
+            return false;
+        };
+        if !matches!(parse_heading(line), Some((2, _))) {
+            return false;
+        }
+        let end = self.lines[line_index + 1..]
+            .iter()
+            .position(|l| matches!(parse_heading(l), Some((1..=2, _))))
+            .map(|rel| line_index + 1 + rel)
+            .unwrap_or(self.lines.len());
+        self.lines.drain(line_index..end);
+        // 清理多余尾部空行
+        while self.lines.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
+            self.lines.pop();
+        }
+        self.reparse();
+        true
+    }
+
+    pub fn set_freeze_status(&mut self, status: &str) {
+        let val = status.trim();
+        let norm = if val.is_empty() { "无" } else { val };
+        let new_line = format!("> 当前冻结：{norm}");
+        if let Some(idx) = self.lines.iter().position(|line| {
+            let t = line.trim();
+            t.starts_with("> 当前冻结：") || t.starts_with("> 当前冻结:")
+        }) {
+            self.lines[idx] = new_line;
+        } else {
+            let insert_at = self
+                .lines
+                .iter()
+                .position(|l| matches!(parse_heading(l), Some((1, _))))
+                .map(|i| i + 1)
+                .unwrap_or(0);
+            self.lines.insert(insert_at, new_line);
+        }
+        self.reparse();
+    }
+
+    pub fn edit_node_by_line(&mut self, line_index: usize, new_text: &str) -> bool {
+        let Some(line) = self.lines.get_mut(line_index) else {
+            return false;
+        };
+        if let Some(updated) = replace_task_text(line, new_text) {
+            *line = updated;
+            self.reparse();
+            return true;
+        }
+        false
+    }
+
+    /// 在指定父节点子树末尾新增一个缩进 +2 空格的子节点。
+    pub fn add_child_by_line(&mut self, parent_line_index: usize, text: &str) -> bool {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Some(parent_pos) = self
+            .nodes
+            .iter()
+            .position(|n| n.line_index == parent_line_index)
+        else {
+            return false;
+        };
+
+        let child_indent = self.nodes[parent_pos].indent_cols + 2;
+        let mut last_line = parent_line_index;
+        let mut i = parent_pos + 1;
+        while i < self.nodes.len() {
+            if self.is_descendant(i, parent_pos) {
+                last_line = self.nodes[i].line_index;
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        let indent_str = " ".repeat(child_indent);
+        self.lines
+            .insert(last_line + 1, format!("{indent_str}- [ ] {trimmed}"));
+        self.reparse();
+        true
+    }
+
+    /// 在指定 H2 国策链末尾新增一条根节点（不存在该链则新建）。
+    pub fn add_root_in_section(&mut self, section: Option<&str>, text: &str) -> bool {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let target_line = format!("- [ ] {trimmed}");
+        let target_section = section.map(str::trim).filter(|s| !s.is_empty());
+        let sec_start = if let Some(target) = target_section {
+            self.lines.iter().position(|line| {
+                parse_heading(line)
+                    .map(|(lvl, title)| lvl == 2 && title == target)
+                    .unwrap_or(false)
+            })
+        } else {
+            self.lines
+                .iter()
+                .position(|line| matches!(parse_heading(line), Some((2, _))))
+        };
+
+        if let Some(start) = sec_start {
+            let end = self.lines[start + 1..]
+                .iter()
+                .position(|line| matches!(parse_heading(line), Some((1..=2, _))))
+                .map(|rel| start + 1 + rel)
+                .unwrap_or(self.lines.len());
+            let mut insert_at = end;
+            while insert_at > start + 1 && self.lines[insert_at - 1].trim().is_empty() {
+                insert_at -= 1;
+            }
+            self.lines.insert(insert_at, target_line);
+        } else {
+            if !self.lines.is_empty() && !self.lines.last().unwrap().trim().is_empty() {
+                self.lines.push(String::new());
+            }
+            let title = target_section.unwrap_or("国策链");
+            self.lines.push(format!("## {title}"));
+            self.lines.push(target_line);
+        }
+        self.reparse();
+        true
+    }
+
+    /// 删除指定国策节点及其所有子孙节点，返回删除的节点总数。
+    pub fn remove_subtree_by_line(&mut self, line_index: usize) -> usize {
+        let Some(target_pos) = self.nodes.iter().position(|n| n.line_index == line_index) else {
+            return 0;
+        };
+        let mut to_remove = vec![self.nodes[target_pos].line_index];
+        let mut i = target_pos + 1;
+        while i < self.nodes.len() {
+            if self.is_descendant(i, target_pos) {
+                to_remove.push(self.nodes[i].line_index);
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        let removed_count = to_remove.len();
+        to_remove.sort_unstable();
+        for idx in to_remove.into_iter().rev() {
+            self.lines.remove(idx);
+        }
+        self.reparse();
+        removed_count
     }
 
     pub fn to_markdown(&self) -> String {
@@ -589,10 +976,17 @@ impl DailyFile {
     }
 
     pub fn records(&self) -> Vec<RecordEntry> {
+        self.record_spans()
+            .into_iter()
+            .map(|(_, _, entry)| entry)
+            .collect()
+    }
+
+    fn record_spans(&self) -> Vec<(usize, usize, RecordEntry)> {
         let Some((start, end)) = self.section_range("记录与总结") else {
             return Vec::new();
         };
-        let mut entries: Vec<RecordEntry> = Vec::new();
+        let mut entries: Vec<(usize, usize, RecordEntry)> = Vec::new();
         for idx in (start + 1)..end {
             let line = &self.lines[idx];
             if line.trim().is_empty() {
@@ -600,25 +994,76 @@ impl DailyFile {
             }
             if let Some(rest) = line.strip_prefix("- ") {
                 let (time, text) = split_leading_time(rest.trim());
-                entries.push(RecordEntry { time, text });
+                entries.push((idx, idx + 1, RecordEntry { time, text }));
             } else if line.starts_with("  ") {
-                if let Some(last) = entries.last_mut() {
+                if let Some((_, span_end, last)) = entries.last_mut() {
                     last.text.push('\n');
                     last.text.push_str(line.trim_start());
+                    *span_end = idx + 1;
                 } else {
-                    entries.push(RecordEntry {
-                        time: None,
-                        text: line.trim().to_string(),
-                    });
+                    entries.push((
+                        idx,
+                        idx + 1,
+                        RecordEntry {
+                            time: None,
+                            text: line.trim().to_string(),
+                        },
+                    ));
                 }
             } else {
-                entries.push(RecordEntry {
-                    time: None,
-                    text: line.trim().to_string(),
-                });
+                entries.push((
+                    idx,
+                    idx + 1,
+                    RecordEntry {
+                        time: None,
+                        text: line.trim().to_string(),
+                    },
+                ));
             }
         }
         entries
+    }
+
+    pub fn edit_record_by_index(
+        &mut self,
+        record_idx: usize,
+        time_opt: Option<&str>,
+        new_text: &str,
+    ) -> bool {
+        let trimmed = new_text.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let spans = self.record_spans();
+        let Some((span_start, span_end)) = spans.get(record_idx).map(|(s, e, _)| (*s, *e)) else {
+            return false;
+        };
+        let time_prefix = time_opt
+            .map(str::trim)
+            .filter(|t| !t.is_empty());
+        let mut new_lines = Vec::new();
+        for (i, part) in trimmed.lines().enumerate() {
+            if i == 0 {
+                if let Some(t) = time_prefix {
+                    new_lines.push(format!("- {t} {part}"));
+                } else {
+                    new_lines.push(format!("- {part}"));
+                }
+            } else {
+                new_lines.push(format!("  {part}"));
+            }
+        }
+        self.lines.splice(span_start..span_end, new_lines);
+        true
+    }
+
+    pub fn remove_record_by_index(&mut self, record_idx: usize) -> bool {
+        let spans = self.record_spans();
+        let Some((span_start, span_end)) = spans.get(record_idx).map(|(s, e, _)| (*s, *e)) else {
+            return false;
+        };
+        self.lines.drain(span_start..span_end);
+        true
     }
 
     pub fn add_focus(&mut self, text: &str) -> bool {
@@ -635,8 +1080,63 @@ impl DailyFile {
         true
     }
 
+    pub fn edit_focus(&mut self, line_index: usize, new_text: &str) -> bool {
+        let Some((start, end)) = self.section_range("今日聚焦") else {
+            return false;
+        };
+        if line_index > start && line_index < end {
+            if let Some(updated) = replace_task_text(&self.lines[line_index], new_text) {
+                self.lines[line_index] = updated;
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn remove_focus(&mut self, line_index: usize) -> bool {
         let Some((start, end)) = self.section_range("今日聚焦") else {
+            return false;
+        };
+        if line_index > start && line_index < end && parse_task_line(&self.lines[line_index]).is_some()
+        {
+            self.lines.remove(line_index);
+            return true;
+        }
+        false
+    }
+
+    pub fn add_routine(&mut self, text: &str) -> bool {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        if self.routine_items().iter().any(|it| it.text.trim() == trimmed) {
+            return false;
+        }
+        let (start, end) = self.ensure_section("每日日常");
+        let mut insert_at = end;
+        while insert_at > start + 1 && self.lines[insert_at - 1].trim().is_empty() {
+            insert_at -= 1;
+        }
+        self.lines.insert(insert_at, format!("- [ ] {trimmed}"));
+        true
+    }
+
+    pub fn edit_routine(&mut self, line_index: usize, new_text: &str) -> bool {
+        let Some((start, end)) = self.section_range("每日日常") else {
+            return false;
+        };
+        if line_index > start && line_index < end {
+            if let Some(updated) = replace_task_text(&self.lines[line_index], new_text) {
+                self.lines[line_index] = updated;
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn remove_routine(&mut self, line_index: usize) -> bool {
+        let Some((start, end)) = self.section_range("每日日常") else {
             return false;
         };
         if line_index > start && line_index < end && parse_task_line(&self.lines[line_index]).is_some()

@@ -25,7 +25,7 @@
 | `Mod+Ctrl+D` | Look up primary selected text in GoldenDict; fall back to clipboard text |
 | `Mod+B` | Launch Chromium |
 | `Mod+G` | Launch Kazumi |
-| `Mod+N` / `Mod+Shift+N` | Open Reminder floating panel on Check / Record tab (`Alt+1…3` switches tabs, `Esc` closes) |
+| `Mod+N` / `Mod+Shift+N` | Toggle Reminder floating panel on Check / Record tab (`Alt+1…3` switches tabs, `Esc` or `Mod+N` closes) |
 
 ## Screenshots and session
 
