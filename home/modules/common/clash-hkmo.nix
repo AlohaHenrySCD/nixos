@@ -112,7 +112,6 @@ in
     AI = select, 自动选择, AI 节点
     AI 节点 = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧)
     自动选择 = url-test, url=https://www.gstatic.com/generate_204, interval=300, tolerance=50, timeout=5, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b)).*(新加坡|美国|台湾|韓国|韩国|英国|Singapore|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇺🇸|🇹🇼|🇰🇷|🇬🇧)
-    Claude = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(美国|United States|🇺🇸)
     Google = select, 兜底, DIRECT, Google 节点
     Google 节点 = select, policy-regex-filter=^(?!.*(北京家宽|IPV6|⚠️)).*(MT1|M2)$
     日本限定 = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(日本|Japan|🇯🇵|\bJP\b)
@@ -127,7 +126,7 @@ in
 
     # 专用分流
     RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Google/Google.list,Google
-    RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Claude/Claude.list,Claude
+    RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Claude/Claude.list,AI
     RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/OpenAI/OpenAI.list,AI
     RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Gemini/Gemini.list,AI
     RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/DMM/DMM.list,日本限定

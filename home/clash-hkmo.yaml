@@ -112,14 +112,6 @@ proxy-groups:
     interval: 300
     tolerance: 50
 
-  # 当前新加坡、日本节点访问 claude.ai 时 TLS 失败；美国节点可到达验证页。
-  - name: Claude
-    type: select
-    include-all: true
-    filter: '(?i)美国|United States|🇺🇸'
-    exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️'
-    url: https://www.gstatic.com/generate_204
-
   - name: Google
     type: select
     proxies:
@@ -160,7 +152,7 @@ rules:
 
   # 专用分流
   - GEOSITE,google,Google
-  - GEOSITE,anthropic,Claude
+  - GEOSITE,anthropic,AI
   - GEOSITE,category-ai-!cn,AI
   - GEOSITE,category-ai-cn,DIRECT
   - GEOSITE,dmm,日本限定
