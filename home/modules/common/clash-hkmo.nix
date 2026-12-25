@@ -107,16 +107,12 @@ in
     *.ts.net = server:100.100.100.100
 
     [Proxy Group]
-    兜底 = select, AI, 自动选择, DIRECT, 海外节点
-    海外节点 = select, policy-regex-filter=^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).+$
-    AI = select, 自动选择, AI 节点
-    AI 节点 = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧)
+    兜底 = select, AI, 自动选择, DIRECT, policy-regex-filter=^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).+$
+    AI = select, 自动选择, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧)
     自动选择 = url-test, url=https://www.gstatic.com/generate_204, interval=300, tolerance=50, timeout=5, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b)).*(新加坡|美国|台湾|韓国|韩国|英国|Singapore|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇺🇸|🇹🇼|🇰🇷|🇬🇧)
-    Google = select, 兜底, DIRECT, Google 节点
-    Google 节点 = select, policy-regex-filter=^(?!.*(北京家宽|IPV6|⚠️)).*(MT1|M2)$
+    Google = select, 兜底, DIRECT, policy-regex-filter=^(?!.*(北京家宽|IPV6|⚠️)).*(MT1|M2)$
     日本限定 = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(日本|Japan|🇯🇵|\bJP\b)
-    国内 = select, DIRECT, 国内节点
-    国内节点 = select, policy-regex-filter=(?i)^(?!.*(IPV6|剩余|到期|重置|官网|教程|⚠️)).*(北京家宽|香港|澳门|澳門|台湾|台灣|Hong Kong|Macau|Macao|Taiwan|🇭🇰|🇲🇴|🇹🇼|\b(HK|MO|TW)\b)
+    国内 = select, DIRECT, policy-regex-filter=(?i)^(?!.*(IPV6|剩余|到期|重置|官网|教程|⚠️)).*(北京家宽|香港|澳门|澳門|台湾|台灣|Hong Kong|Macau|Macao|Taiwan|🇭🇰|🇲🇴|🇹🇼|\b(HK|MO|TW)\b)
 
     [Rule]
     # 本地与内网直连
