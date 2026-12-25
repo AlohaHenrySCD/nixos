@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -6,7 +6,8 @@ use chrono::{Local, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, 
 use rusqlite::{params, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{CompiledTitleRule, Config};
+use crate::config::{write_atomic, AppPaths, CompiledTitleRule, Config};
+use crate::trails::{DailyFile, RoutinesFile};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BucketTotal {
@@ -222,6 +223,122 @@ impl ScreentimeDb {
             segments,
         })
     }
+
+    /// 列出数据库中有活跃区间记录的所有逻辑日期（升序）。
+    pub fn distinct_logical_dates(&self, day_start_hour: u32) -> Result<Vec<NaiveDate>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT start_ts, end_ts FROM intervals WHERE end_ts > start_ts")?;
+        let mut dates = BTreeSet::new();
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+        })?;
+        for row in rows {
+            let (s, e) = row?;
+            dates.insert(logical_date_for_ts(s, day_start_hour));
+            dates.insert(logical_date_for_ts(e.saturating_sub(1), day_start_hour));
+        }
+        Ok(dates.into_iter().collect())
+    }
+}
+
+pub fn format_screentime_markdown(summary: &DaySummary, day_start_hour: u32) -> Vec<String> {
+    let start_h = day_start_hour % 24;
+    let range = if start_h == 0 {
+        "00:00 → 24:00".to_string()
+    } else {
+        format!("{start_h:02}:00 → 次日 {start_h:02}:00")
+    };
+    let mut lines = vec![format!(
+        "- 总活跃时长：{}（{}）",
+        format_duration_compact(summary.total_seconds),
+        range
+    )];
+    if summary.buckets.is_empty() {
+        lines.push("- 暂无应用记录".to_string());
+        return lines;
+    }
+    let total_f = summary.total_seconds.max(1) as f64;
+    for b in summary.buckets.iter().take(20) {
+        let pct = (b.seconds as f64 / total_f) * 100.0;
+        lines.push(format!(
+            "- {}：{} ({:.0}%)",
+            b.bucket,
+            format_duration_compact(b.seconds),
+            pct
+        ));
+    }
+    lines
+}
+
+/// 将指定逻辑日期的屏幕使用时间留档：
+/// 1. 写入完整结构化 JSON 至 `~/.local/state/reminder/archive/YYYY-MM-DD.json`；
+/// 2. 幂等更新 `trails/daily/YYYY-MM-DD.md` 中的 `## 屏幕使用时间` 小节。
+///
+/// 当当天总活跃时长为 0 时不生成空归档，返回 `Ok(false)`。
+pub fn archive_day(
+    db: &ScreentimeDb,
+    paths: &AppPaths,
+    config: &Config,
+    date: NaiveDate,
+    live: Option<&LiveSession>,
+    create_daily_if_missing: bool,
+) -> Result<bool> {
+    let day_start_hour = config.day_start_hour();
+    let summary = db.query_day(date, day_start_hour, live)?;
+    if summary.total_seconds <= 0 {
+        return Ok(false);
+    }
+
+    paths.ensure_dirs()?;
+    let json_path = paths.archive_dir.join(format!("{}.json", summary.date));
+    let json_data = serde_json::to_string_pretty(&summary).context("序列化屏幕时间归档 JSON 失败")?;
+    write_atomic(&json_path, &json_data)?;
+
+    let trails_dir = config.resolved_trails_dir();
+    let md_lines = format_screentime_markdown(&summary, day_start_hour);
+    if let Some(mut daily) = DailyFile::load_if_exists(&trails_dir, date)? {
+        daily.set_screentime_section(&md_lines);
+        daily.save()?;
+    } else if create_daily_if_missing {
+        let routines = RoutinesFile::load(&trails_dir)
+            .map(|r| r.items)
+            .unwrap_or_default();
+        let mut daily = DailyFile::load_or_create(&trails_dir, date, &routines)?;
+        daily.set_screentime_section(&md_lines);
+        daily.save()?;
+    }
+    Ok(true)
+}
+
+/// 优先从 SQLite 查询指定逻辑日期；若 SQLite 无记录，自动回退读取 JSON 历史归档。
+pub fn load_day_summary(
+    db: Option<&ScreentimeDb>,
+    paths: &AppPaths,
+    date: NaiveDate,
+    day_start_hour: u32,
+    live: Option<&LiveSession>,
+) -> DaySummary {
+    if let Some(db) = db {
+        if let Ok(summary) = db.query_day(date, day_start_hour, live) {
+            if summary.total_seconds > 0 || !summary.segments.is_empty() {
+                return summary;
+            }
+        }
+    }
+    let date_str = date.format("%Y-%m-%d").to_string();
+    let json_path = paths.archive_dir.join(format!("{date_str}.json"));
+    if let Ok(raw) = std::fs::read_to_string(&json_path) {
+        if let Ok(summary) = serde_json::from_str::<DaySummary>(&raw) {
+            return summary;
+        }
+    }
+    DaySummary {
+        date: date_str,
+        total_seconds: 0,
+        buckets: Vec::new(),
+        segments: Vec::new(),
+    }
 }
 
 fn clip_segment(
@@ -376,7 +493,6 @@ impl ActiveSessionTracker {
         }
     }
 
-    #[cfg(test)]
     pub fn db(&self) -> &ScreentimeDb {
         &self.db
     }

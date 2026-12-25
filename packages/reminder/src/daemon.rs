@@ -16,12 +16,15 @@ use crate::config::{AppPaths, Config};
 use crate::ipc::{DaemonRequest, DaemonResponse};
 use crate::logic::{is_sleep_jump, RhythmAction, RhythmStateMachine, Tab};
 use crate::niri;
-use crate::screentime::{logical_today, ActiveSessionTracker, ScreentimeDb};
+use crate::screentime::{
+    archive_day, logical_date_for_ts, logical_today, ActiveSessionTracker, ScreentimeDb,
+};
 use crate::trails::DailyFile;
 
 struct SharedDaemonState {
     tracker: ActiveSessionTracker,
     rhythm: RhythmStateMachine,
+    paths: AppPaths,
     config: Config,
     pending_notif_ids: HashSet<u32>,
 }
@@ -57,9 +60,23 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
     let shared = Arc::new(Mutex::new(SharedDaemonState {
         tracker,
         rhythm,
+        paths: paths.clone(),
         config: config.clone(),
         pending_notif_ids: HashSet::new(),
     }));
+
+    // 启动补档：若昨日在 SQLite 中有使用记录，补写/更新昨日留档
+    {
+        let day_start_hour = config.day_start_hour();
+        if let Some(yesterday) = logical_today(day_start_hour).pred_opt() {
+            let st = shared.lock().await;
+            match archive_day(st.tracker.db(), &st.paths, &st.config, yesterday, None, true) {
+                Ok(true) => tracing::info!(date = %yesterday, "启动时已补齐昨日屏幕使用时间留档"),
+                Ok(false) => {}
+                Err(err) => tracing::warn!(date = %yesterday, error = %err, "启动补档昨日屏幕使用时间失败"),
+            }
+        }
+    }
 
     // 1. Niri 焦点事件流
     let (niri_tx, mut niri_rx) = mpsc::unbounded_channel();
@@ -95,6 +112,8 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
     let mut last_wall = Local::now().timestamp();
     let mut last_mono = Instant::now();
     let mut secs_since_flush = 0u64;
+    let mut secs_since_archive = 0u64;
+    let mut last_logical_day = logical_today(config.day_start_hour());
 
     // 初始化锁屏状态；若启动时未锁屏且今日尚未规划，稍等 Niri 稳定后自动打开全屏 Plan 页
     let open_plan_on_startup = {
@@ -237,23 +256,57 @@ pub async fn run_daemon(paths: AppPaths, config: Config) -> Result<()> {
                 execute_actions(actions, now_ts, &shared, session_conn.as_ref()).await;
 
                 secs_since_flush = secs_since_flush.saturating_add(tick_secs);
-                if secs_since_flush >= 15 {
+                secs_since_archive = secs_since_archive.saturating_add(tick_secs);
+
+                let cur_logical_day = logical_today(config.day_start_hour());
+                if cur_logical_day != last_logical_day {
+                    let prev_day = last_logical_day;
+                    last_logical_day = cur_logical_day;
+                    secs_since_flush = 0;
+                    secs_since_archive = 0;
+                    let mut st = shared.lock().await;
+                    if let Err(err) = st.tracker.flush(now_ts) {
+                        tracing::warn!(error = %err, "跨日 flush screentime.db 失败");
+                    }
+                    match archive_day(st.tracker.db(), &st.paths, &st.config, prev_day, None, true) {
+                        Ok(true) => tracing::info!(date = %prev_day, "逻辑日切换，已留档前一日屏幕使用时间"),
+                        Ok(false) => {}
+                        Err(err) => tracing::warn!(date = %prev_day, error = %err, "跨日留档屏幕使用时间失败"),
+                    }
+                } else if secs_since_flush >= 15 {
                     secs_since_flush = 0;
                     let mut st = shared.lock().await;
                     if let Err(err) = st.tracker.flush(now_ts) {
                         tracing::warn!(error = %err, "定期写入 screentime.db 失败");
+                    }
+                    if secs_since_archive >= 300 {
+                        secs_since_archive = 0;
+                        if let Err(err) = archive_day(
+                            st.tracker.db(),
+                            &st.paths,
+                            &st.config,
+                            cur_logical_day,
+                            None,
+                            false,
+                        ) {
+                            tracing::warn!(date = %cur_logical_day, error = %err, "定期留档今日屏幕使用时间失败");
+                        }
                     }
                 }
             }
         }
     }
 
-    // 优雅退出：落盘当前活跃窗口并清理 socket
+    // 优雅退出：落盘当前活跃窗口、更新今日留档并清理 socket
     {
         let now_ts = Local::now().timestamp();
         let mut st = shared.lock().await;
         if let Err(err) = st.tracker.flush_and_clear(now_ts) {
             tracing::warn!(error = %err, "退出时 flush screentime 失败");
+        }
+        let today = logical_today(st.config.day_start_hour());
+        if let Err(err) = archive_day(st.tracker.db(), &st.paths, &st.config, today, None, false) {
+            tracing::warn!(date = %today, error = %err, "退出时留档今日屏幕使用时间失败");
         }
     }
     let _ = fs::remove_file(&sock_path_cleanup);
@@ -272,6 +325,11 @@ async fn execute_actions(
                 let mut st = shared.lock().await;
                 if let Err(err) = st.tracker.pause(at_ts) {
                     tracing::warn!(error = %err, "暂停 screentime 统计失败");
+                }
+                let day = logical_date_for_ts(at_ts, st.config.day_start_hour());
+                if let Err(err) = archive_day(st.tracker.db(), &st.paths, &st.config, day, None, false)
+                {
+                    tracing::warn!(date = %day, error = %err, "暂停时留档屏幕使用时间失败");
                 }
             }
             RhythmAction::ResumeScreentime => {

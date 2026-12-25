@@ -7,13 +7,16 @@ mod screentime;
 mod trails;
 mod ui;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
+use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::config::AppPaths;
 use crate::ipc::{send_daemon_request_sync, DaemonRequest};
 use crate::logic::Tab;
-use crate::screentime::{format_duration_compact, logical_today, ScreentimeDb};
+use crate::screentime::{
+    archive_day, format_duration_compact, load_day_summary, logical_today, ScreentimeDb,
+};
 use crate::trails::{DailyFile, RoutinesFile};
 
 #[derive(Parser)]
@@ -46,11 +49,23 @@ enum Commands {
         #[arg(long)]
         fullscreen: bool,
     },
-    /// 输出今日屏幕使用时间、聚焦任务与日常完成度
+    /// 输出指定日期（默认今天）的屏幕使用时间、聚焦任务与日常完成度
     Status {
+        /// 查询指定逻辑日期（格式 YYYY-MM-DD，默认今天）
+        #[arg(long)]
+        date: Option<String>,
         /// 以 JSON 格式输出
         #[arg(long)]
         json: bool,
+    },
+    /// 将屏幕使用时间导出留档至 archive/*.json 与 trails/daily/YYYY-MM-DD.md
+    Archive {
+        /// 仅留档指定逻辑日期（格式 YYYY-MM-DD）
+        #[arg(long)]
+        date: Option<String>,
+        /// 补全留档 SQLite 中已有的全部历史逻辑日
+        #[arg(long)]
+        all: bool,
     },
     /// 手动触发一次解锁逻辑（便于验证）
     Unlock {
@@ -112,7 +127,8 @@ fn main() -> Result<()> {
             };
             ui::run_ui(paths, config, tab.into(), mode, fullscreen)
         }
-        Commands::Status { json } => run_status(&paths, &config, json),
+        Commands::Status { date, json } => run_status(&paths, &config, date.as_deref(), json),
+        Commands::Archive { date, all } => run_archive(&paths, &config, date.as_deref(), all),
         Commands::Unlock { respect_cooldown } => run_unlock(&paths, &config, !respect_cooldown),
         Commands::ValidateCss => {
             let errs = ui::validate_css()?;
@@ -129,20 +145,41 @@ fn main() -> Result<()> {
     }
 }
 
-fn run_status(paths: &AppPaths, config: &config::Config, as_json: bool) -> Result<()> {
+fn parse_date_arg(date_str: &str) -> Result<NaiveDate> {
+    NaiveDate::parse_from_str(date_str.trim(), "%Y-%m-%d")
+        .with_context(|| format!("日期格式无效：{date_str}，请使用 YYYY-MM-DD"))
+}
+
+fn run_status(
+    paths: &AppPaths,
+    config: &config::Config,
+    date_arg: Option<&str>,
+    as_json: bool,
+) -> Result<()> {
     let day_start_hour = config.day_start_hour();
     let today = logical_today(day_start_hour);
+    let target_date = match date_arg {
+        Some(s) => parse_date_arg(s)?,
+        None => today,
+    };
+    let is_today = target_date == today;
     let daemon_resp = send_daemon_request_sync(&paths.daemon_sock, &DaemonRequest::Status).ok();
-    let live = daemon_resp.as_ref().and_then(|r| r.live_session.clone());
+    let live = if is_today {
+        daemon_resp.as_ref().and_then(|r| r.live_session.clone())
+    } else {
+        None
+    };
 
-    let db = ScreentimeDb::open(&paths.screentime_db)?;
-    let summary = db.query_day(today, day_start_hour, live.as_ref())?;
+    let db = ScreentimeDb::open_readonly(&paths.screentime_db)?.or_else(|| {
+        ScreentimeDb::open(&paths.screentime_db).ok()
+    });
+    let summary = load_day_summary(db.as_ref(), paths, target_date, day_start_hour, live.as_ref());
 
     let trails_dir = config.resolved_trails_dir();
     let routines_def = RoutinesFile::load(&trails_dir)
         .map(|r| r.items)
         .unwrap_or_default();
-    let daily = DailyFile::load_if_exists(&trails_dir, today)?;
+    let daily = DailyFile::load_if_exists(&trails_dir, target_date)?;
 
     let (focus_done, focus_total, routine_done, routine_total) = if let Some(d) = daily {
         let f = d.focus_items();
@@ -178,7 +215,11 @@ fn run_status(paths: &AppPaths, config: &config::Config, as_json: bool) -> Resul
         None => "未运行",
     };
     println!("日期: {}  |  守护进程: {}", summary.date, daemon_state);
-    println!("今日活跃: {}", format_duration_compact(summary.total_seconds));
+    println!(
+        "{}: {}",
+        if is_today { "今日活跃" } else { "当日活跃" },
+        format_duration_compact(summary.total_seconds)
+    );
     println!("今日聚焦: {focus_done}/{focus_total}  |  每日日常: {routine_done}/{routine_total}");
     if summary.buckets.is_empty() {
         println!("Top 应用: 暂无记录");
@@ -188,6 +229,59 @@ fn run_status(paths: &AppPaths, config: &config::Config, as_json: bool) -> Resul
             println!("  - {:<16} {}", b.bucket, format_duration_compact(b.seconds));
         }
     }
+    Ok(())
+}
+
+fn run_archive(
+    paths: &AppPaths,
+    config: &config::Config,
+    date_arg: Option<&str>,
+    all: bool,
+) -> Result<()> {
+    let day_start_hour = config.day_start_hour();
+    let today = logical_today(day_start_hour);
+    let db = ScreentimeDb::open(&paths.screentime_db)?;
+    let daemon_live = send_daemon_request_sync(&paths.daemon_sock, &DaemonRequest::Status)
+        .ok()
+        .and_then(|r| r.live_session);
+
+    let dates: Vec<NaiveDate> = if all {
+        let mut ds = db.distinct_logical_dates(day_start_hour)?;
+        if !ds.contains(&today) && daemon_live.is_some() {
+            ds.push(today);
+        }
+        ds
+    } else if let Some(s) = date_arg {
+        vec![parse_date_arg(s)?]
+    } else {
+        vec![today]
+    };
+
+    if dates.is_empty() {
+        println!("无可留档的屏幕使用时间记录");
+        return Ok(());
+    }
+
+    let mut archived_count = 0usize;
+    for d in dates {
+        let live = if d == today {
+            daemon_live.as_ref()
+        } else {
+            None
+        };
+        let create_daily = d < today || date_arg.is_some();
+        if archive_day(&db, paths, config, d, live, create_daily)? {
+            archived_count += 1;
+            println!(
+                "已留档 {} -> {}",
+                d.format("%Y-%m-%d"),
+                paths.archive_dir.join(format!("{}.json", d.format("%Y-%m-%d"))).display()
+            );
+        } else {
+            println!("跳过 {}（当日无活跃时长）", d.format("%Y-%m-%d"));
+        }
+    }
+    println!("留档完成，共更新 {archived_count} 天");
     Ok(())
 }
 
@@ -653,5 +747,67 @@ mod tests {
         let new_sec_line = pf.sections_meta.last().unwrap().line_index;
         assert!(pf.remove_section_by_line(new_sec_line));
         assert!(!pf.sections().contains(&"学习专注链".to_string()));
+    }
+
+    #[test]
+    fn daily_screentime_section_and_archive_fallback() {
+        let dir = TempDir::new().unwrap();
+        let trails_dir = dir.path().join("trails");
+        let state_dir = dir.path().join("state");
+        let paths = crate::config::AppPaths {
+            config_path: dir.path().join("config.toml"),
+            state_dir: state_dir.clone(),
+            archive_dir: state_dir.join("archive"),
+            screentime_db: state_dir.join("screentime.db"),
+            ui_state_path: state_dir.join("ui_state.json"),
+            daemon_sock: state_dir.join("daemon.sock"),
+            ui_sock: state_dir.join("ui.sock"),
+        };
+        let cfg = Config {
+            trails_dir: trails_dir.to_string_lossy().to_string(),
+            day_start_hour: 6,
+            ..Default::default()
+        };
+
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let mut daily = DailyFile::load_or_create(&trails_dir, date, &["喝水".into()]).unwrap();
+        daily.add_focus("写代码");
+        daily.append_record("21:00", "测试记录");
+        daily.save().unwrap();
+
+        let db = ScreentimeDb::open(&paths.screentime_db).unwrap();
+        let day_start = local_day_start_ts(date, 6);
+        db.insert_interval(day_start + 3600, day_start + 5400, "kitty", "zsh", "Kitty")
+            .unwrap();
+        db.insert_interval(
+            day_start + 5400,
+            day_start + 6000,
+            "chromium",
+            "Rust docs",
+            "Chromium",
+        )
+        .unwrap();
+
+        // 归档一次 + 幂等再归档一次
+        assert!(crate::screentime::archive_day(&db, &paths, &cfg, date, None, true).unwrap());
+        assert!(crate::screentime::archive_day(&db, &paths, &cfg, date, None, true).unwrap());
+
+        let md = std::fs::read_to_string(trails_dir.join("daily/2026-12-24.md")).unwrap();
+        assert_eq!(md.matches("## 屏幕使用时间").count(), 1);
+        assert!(md.contains("总活跃时长：40m（06:00 → 次日 06:00）"));
+        assert!(md.contains("- Kitty：30m (75%)"));
+        assert!(md.contains("- Chromium：10m (25%)"));
+        assert!(md.contains("- 21:00 测试记录"));
+
+        // 即使没有 SQLite（传入 None），load_day_summary 也能回退读取 JSON 留档
+        let fallback = crate::screentime::load_day_summary(None, &paths, date, 6, None);
+        assert_eq!(fallback.date, "2026-12-24");
+        assert_eq!(fallback.total_seconds, 2400);
+        assert_eq!(fallback.buckets.len(), 2);
+        assert_eq!(fallback.segments.len(), 2);
+
+        // distinct_logical_dates 能正确识别 06:00 边界
+        let dates = db.distinct_logical_dates(6).unwrap();
+        assert_eq!(dates, vec![date]);
     }
 }

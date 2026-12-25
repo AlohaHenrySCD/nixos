@@ -93,33 +93,35 @@ fn parse_window_obj(w: &Value) -> Option<(u64, ActiveWindow, bool)> {
     Some((id, ActiveWindow { app_id, title }, focused))
 }
 
-pub fn discover_niri_socket() -> Option<PathBuf> {
-    if let Ok(sock) = std::env::var("NIRI_SOCKET") {
-        let path = PathBuf::from(sock);
-        if path.exists() {
-            return Some(path);
+/// 枚举当前可用的 Niri IPC socket 候选列表（按修改时间从新到旧排序，
+/// 避免长期运行的 systemd 服务沿用已重启旧 Niri 会话的死 `$NIRI_SOCKET`）。
+pub fn discover_niri_socket_candidates() -> Vec<PathBuf> {
+    let mut candidates: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        if let Ok(entries) = std::fs::read_dir(runtime_dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let s = name.to_string_lossy();
+                if s.starts_with("niri.") && s.ends_with(".sock") {
+                    let mtime = entry
+                        .metadata()
+                        .and_then(|m| m.modified())
+                        .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                    candidates.push((mtime, entry.path()));
+                }
+            }
         }
     }
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")?;
-    let entries = std::fs::read_dir(runtime_dir).ok()?;
-    let mut candidates: Vec<(std::time::SystemTime, PathBuf)> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name();
-            let s = name.to_string_lossy();
-            if s.starts_with("niri.") && s.ends_with(".sock") {
-                let mtime = entry
-                    .metadata()
-                    .and_then(|m| m.modified())
-                    .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-                Some((mtime, entry.path()))
-            } else {
-                None
-            }
-        })
-        .collect();
     candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
-    candidates.into_iter().map(|(_, p)| p).next()
+    let mut out: Vec<PathBuf> = candidates.into_iter().map(|(_, p)| p).collect();
+
+    if let Ok(sock) = std::env::var("NIRI_SOCKET") {
+        let env_path = PathBuf::from(sock);
+        if env_path.exists() && !out.contains(&env_path) {
+            out.push(env_path);
+        }
+    }
+    out
 }
 
 pub async fn run_event_stream_loop(tx: mpsc::UnboundedSender<Option<ActiveWindow>>) {
@@ -127,23 +129,51 @@ pub async fn run_event_stream_loop(tx: mpsc::UnboundedSender<Option<ActiveWindow
     loop {
         match stream_once(&tx).await {
             Ok(()) => {
-                tracing::info!("niri EventStream 已断开，准备重连");
+                tracing::info!("niri EventStream 已断开，清空当前焦点并准备重连");
                 backoff_secs = 1;
             }
             Err(err) => {
                 tracing::warn!(error = %err, retry_in = backoff_secs, "niri IPC 连接失败");
             }
         }
+        // 断线后立刻清空焦点，避免把失联期间的时长错误累计到断线前的最后一个窗口
+        if tx.send(None).is_err() {
+            return;
+        }
         tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
         backoff_secs = (backoff_secs * 2).min(15);
     }
 }
 
+async fn connect_first_live_niri_socket() -> Result<(PathBuf, UnixStream)> {
+    let candidates = discover_niri_socket_candidates();
+    if candidates.is_empty() {
+        bail!("未找到任何 niri.*.sock 或 NIRI_SOCKET");
+    }
+    let mut last_err = None;
+    for path in &candidates {
+        match UnixStream::connect(path).await {
+            Ok(stream) => return Ok((path.clone(), stream)),
+            Err(err) => {
+                last_err = Some((path.clone(), err));
+            }
+        }
+    }
+    if let Some((path, err)) = last_err {
+        Err(err).with_context(|| {
+            format!(
+                "所有候选 Niri socket 均不可连接（共 {} 个，最后尝试: {}）",
+                candidates.len(),
+                path.display()
+            )
+        })
+    } else {
+        bail!("连接 Niri socket 失败")
+    }
+}
+
 async fn stream_once(tx: &mpsc::UnboundedSender<Option<ActiveWindow>>) -> Result<()> {
-    let socket_path = discover_niri_socket().context("未找到 NIRI_SOCKET")?;
-    let stream = UnixStream::connect(&socket_path)
-        .await
-        .with_context(|| format!("连接 Niri socket 失败: {}", socket_path.display()))?;
+    let (socket_path, stream) = connect_first_live_niri_socket().await?;
     let (reader, mut writer) = stream.into_split();
     writer
         .write_all(b"\"EventStream\"\n")

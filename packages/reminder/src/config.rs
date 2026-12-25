@@ -49,6 +49,7 @@ pub struct CompiledTitleRule {
 pub struct AppPaths {
     pub config_path: PathBuf,
     pub state_dir: PathBuf,
+    pub archive_dir: PathBuf,
     pub screentime_db: PathBuf,
     pub ui_state_path: PathBuf,
     pub daemon_sock: PathBuf,
@@ -374,6 +375,7 @@ impl AppPaths {
 
         Ok(Self {
             config_path: config_base.join("reminder/config.toml"),
+            archive_dir: state_dir.join("archive"),
             screentime_db: state_dir.join("screentime.db"),
             ui_state_path: state_dir.join("ui_state.json"),
             daemon_sock: sock_dir.join("daemon.sock"),
@@ -389,6 +391,8 @@ impl AppPaths {
         }
         fs::create_dir_all(&self.state_dir)
             .with_context(|| format!("创建状态目录失败: {}", self.state_dir.display()))?;
+        fs::create_dir_all(&self.archive_dir)
+            .with_context(|| format!("创建归档目录失败: {}", self.archive_dir.display()))?;
         if let Some(parent) = self.daemon_sock.parent() {
             fs::create_dir_all(parent)
                 .with_context(|| format!("创建 socket 目录失败: {}", parent.display()))?;

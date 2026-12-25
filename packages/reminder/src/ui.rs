@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use anyhow::Result;
-use chrono::Local;
+use chrono::{Local, NaiveDate};
 use gtk4::gdk;
 use gtk4::gio::ApplicationFlags;
 use gtk4::glib;
@@ -26,8 +26,8 @@ use crate::ipc::{
 };
 use crate::logic::Tab;
 use crate::screentime::{
-    format_duration_compact, logical_day_bounds, logical_today, DaySummary, ScreentimeDb,
-    TimelineSegment,
+    format_duration_compact, load_day_summary, logical_day_bounds, logical_today, DaySummary,
+    ScreentimeDb, TimelineSegment,
 };
 use crate::trails::{
     previous_day_incomplete_focus, DailyFile, EventsFile, PoliciesFile, RoutinesFile,
@@ -51,7 +51,7 @@ pub const EVERFOREST_CSS: &str = r#"
 @define-color red #e67e80;
 
 * {
-  font-family: "UbuntuSans Nerd Font Propo", "HarmonyOS Sans SC", "JetBrainsMono Nerd Font Propo", sans-serif;
+  font-family: "JetBrains Sans", "LXGW WenKai GB Screen", "JetBrainsMono Nerd Font Propo", sans-serif;
 }
 
 window.reminder-window {
@@ -468,6 +468,44 @@ button.pool-add-btn:hover {
   color: @bg;
 }
 
+button.date-nav-btn {
+  background-color: @bg2;
+  color: @fg;
+  border: 1px solid alpha(@border, 0.35);
+  border-radius: 6px;
+  padding: 2px 6px;
+  -gtk-icon-size: 16px;
+  box-shadow: none;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+button.date-nav-btn:hover {
+  border-color: @aqua;
+  color: @aqua;
+}
+
+button.date-nav-btn:disabled {
+  opacity: 0.38;
+}
+
+button.date-pill-btn {
+  background-color: @bg2;
+  color: @fg;
+  border: 1px solid alpha(@border, 0.35);
+  border-radius: 6px;
+  padding: 2px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: none;
+  min-height: 28px;
+}
+
+button.date-pill-btn:hover {
+  border-color: @green;
+  color: @green;
+}
+
 .legend-row {
   padding: 3px 2px;
 }
@@ -566,6 +604,8 @@ struct SharedUi {
     ui_state: UiState,
     active_tab: Tab,
     edit_mode: bool,
+    selected_st_date: NaiveDate,
+    today_total_seconds: i64,
     summary: DaySummary,
     bucket_colors: HashMap<String, (f64, f64, f64)>,
     prune_notice: Option<String>,
@@ -597,6 +637,10 @@ struct UiWidgets {
     st_badge: Label,
     st_body: GtkBox,
     st_total_label: Label,
+    st_total_hint: Label,
+    st_prev_btn: Button,
+    st_date_btn: Button,
+    st_next_btn: Button,
     st_timeline: DrawingArea,
     st_legend_list: GtkBox,
 
@@ -712,12 +756,15 @@ pub fn run_ui(
     let st_db = ScreentimeDb::open_readonly(&paths.screentime_db)
         .ok()
         .flatten();
+    let init_date = logical_today(config.day_start_hour());
     let state = Rc::new(RefCell::new(SharedUi {
         ui_state: paths.load_ui_state(),
         paths,
         config,
         active_tab: initial_tab,
         edit_mode: false,
+        selected_st_date: init_date,
+        today_total_seconds: 0,
         summary: DaySummary::default(),
         bucket_colors: HashMap::new(),
         prune_notice: None,
@@ -815,6 +862,10 @@ impl Clone for UiWidgets {
             st_badge: self.st_badge.clone(),
             st_body: self.st_body.clone(),
             st_total_label: self.st_total_label.clone(),
+            st_total_hint: self.st_total_hint.clone(),
+            st_prev_btn: self.st_prev_btn.clone(),
+            st_date_btn: self.st_date_btn.clone(),
+            st_next_btn: self.st_next_btn.clone(),
             st_timeline: self.st_timeline.clone(),
             st_legend_list: self.st_legend_list.clone(),
             tasks_chevron: self.tasks_chevron.clone(),
@@ -927,6 +978,10 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         st_badge,
         st_body,
         st_total_label,
+        st_total_hint,
+        st_prev_btn,
+        st_date_btn,
+        st_next_btn,
         st_timeline,
         st_legend_list,
         tasks_header_btn,
@@ -971,6 +1026,10 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         st_badge,
         st_body,
         st_total_label,
+        st_total_hint,
+        st_prev_btn: st_prev_btn.clone(),
+        st_date_btn: st_date_btn.clone(),
+        st_next_btn: st_next_btn.clone(),
         st_timeline,
         st_legend_list,
         tasks_chevron,
@@ -1163,6 +1222,48 @@ fn build_window(app: &Application, state: Rc<RefCell<SharedUi>>) -> UiWidgets {
         sec.policies = !sec.policies;
     });
 
+    // Screen Time 历史日期切换
+    {
+        let st = state.clone();
+        let w = widgets.clone();
+        st_prev_btn.connect_clicked(move |_| {
+            {
+                let mut s = st.borrow_mut();
+                if let Some(prev) = s.selected_st_date.pred_opt() {
+                    s.selected_st_date = prev;
+                }
+            }
+            refresh_screentime(&st, &w);
+        });
+    }
+    {
+        let st = state.clone();
+        let w = widgets.clone();
+        st_next_btn.connect_clicked(move |_| {
+            {
+                let mut s = st.borrow_mut();
+                let today = logical_today(s.config.day_start_hour());
+                if s.selected_st_date < today {
+                    if let Some(next) = s.selected_st_date.succ_opt() {
+                        s.selected_st_date = next.min(today);
+                    }
+                }
+            }
+            refresh_screentime(&st, &w);
+        });
+    }
+    {
+        let st = state.clone();
+        let w = widgets.clone();
+        st_date_btn.connect_clicked(move |_| {
+            {
+                let mut s = st.borrow_mut();
+                s.selected_st_date = logical_today(s.config.day_start_hour());
+            }
+            refresh_screentime(&st, &w);
+        });
+    }
+
     // Record submit action (button + Ctrl+Enter)
     let submit_record = {
         let st = state.clone();
@@ -1332,6 +1433,10 @@ fn build_check_page(
     Label,
     GtkBox,
     Label,
+    Label,
+    Button,
+    Button,
+    Button,
     DrawingArea,
     GtkBox,
     Button,
@@ -1408,8 +1513,33 @@ fn build_check_page(
     st_total_hint.add_css_class("muted-label");
     st_total_hint.set_valign(Align::End);
     st_total_hint.set_margin_bottom(4);
+    st_total_hint.set_hexpand(true);
+    st_total_hint.set_halign(Align::Start);
+
+    let nav_box = GtkBox::new(Orientation::Horizontal, 4);
+    nav_box.set_valign(Align::Center);
+    let st_prev_btn = make_icon_button(
+        "pan-start-symbolic",
+        16,
+        "date-nav-btn",
+        "查看前一天屏幕使用时间",
+    );
+    let st_date_btn = Button::with_label("今天");
+    st_date_btn.add_css_class("date-pill-btn");
+    st_date_btn.set_tooltip_text(Some("点击回到今天"));
+    let st_next_btn = make_icon_button(
+        "pan-end-symbolic",
+        16,
+        "date-nav-btn",
+        "查看后一天屏幕使用时间",
+    );
+    nav_box.append(&st_prev_btn);
+    nav_box.append(&st_date_btn);
+    nav_box.append(&st_next_btn);
+
     st_total_row.append(&st_total_label);
     st_total_row.append(&st_total_hint);
+    st_total_row.append(&nav_box);
     st_body.append(&st_total_row);
 
     let st_legend_list = GtkBox::new(Orientation::Vertical, 4);
@@ -1458,6 +1588,10 @@ fn build_check_page(
         st_badge,
         st_body,
         st_total_label,
+        st_total_hint,
+        st_prev_btn,
+        st_date_btn,
+        st_next_btn,
         st_timeline,
         st_legend_list,
         tasks_header_btn,
@@ -1687,19 +1821,31 @@ fn update_header_meta(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
     let date_str = logical_today(s.config.day_start_hour())
         .format("%m-%d")
         .to_string();
-    let dur = format_duration_compact(s.summary.total_seconds);
+    let dur = format_duration_compact(s.today_total_seconds);
     widgets.header_meta.set_text(&format!("{date_str} · {dur}"));
 }
 
 fn refresh_screentime(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
     let day_start_hour = state.borrow().config.day_start_hour();
     let today = logical_today(day_start_hour);
-    let live = {
+    let selected_date = {
+        let mut s = state.borrow_mut();
+        if s.selected_st_date > today {
+            s.selected_st_date = today;
+        }
+        s.selected_st_date
+    };
+    let is_today = selected_date == today;
+
+    let live = if is_today {
         let sock = state.borrow().paths.daemon_sock.clone();
         send_daemon_request_sync_timeout(&sock, &DaemonRequest::Status, Duration::from_millis(250))
             .ok()
             .and_then(|r| r.live_session)
+    } else {
+        None
     };
+
     let summary = {
         let mut s = state.borrow_mut();
         if s.st_db.is_none() {
@@ -1707,15 +1853,13 @@ fn refresh_screentime(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
                 .ok()
                 .flatten();
         }
-        s.st_db
-            .as_ref()
-            .and_then(|db| db.query_day(today, day_start_hour, live.as_ref()).ok())
-            .unwrap_or_else(|| DaySummary {
-                date: today.format("%Y-%m-%d").to_string(),
-                total_seconds: 0,
-                buckets: Vec::new(),
-                segments: Vec::new(),
-            })
+        load_day_summary(
+            s.st_db.as_ref(),
+            &s.paths,
+            selected_date,
+            day_start_hour,
+            live.as_ref(),
+        )
     };
 
     let mut colors = HashMap::new();
@@ -1725,20 +1869,52 @@ fn refresh_screentime(state: &Rc<RefCell<SharedUi>>, widgets: &UiWidgets) {
 
     let total_str = format_duration_compact(summary.total_seconds);
     widgets.st_total_label.set_text(&total_str);
-    widgets.st_badge.set_text(&total_str);
+    if is_today {
+        widgets.st_badge.set_text(&total_str);
+    } else {
+        widgets
+            .st_badge
+            .set_text(&format!("{} · {}", selected_date.format("%m-%d"), total_str));
+    }
+
+    let date_label = if is_today {
+        format!("{} · 今天", selected_date.format("%m-%d"))
+    } else if today.pred_opt() == Some(selected_date) {
+        format!("{} · 昨天", selected_date.format("%m-%d"))
+    } else {
+        selected_date.format("%Y-%m-%d").to_string()
+    };
+    widgets.st_date_btn.set_label(&date_label);
+    widgets.st_next_btn.set_sensitive(!is_today);
+
+    let prefix = if is_today { "今日活跃" } else { "当日活跃" };
+    let range_text = if day_start_hour == 0 {
+        format!("{prefix} · 00:00 → 24:00")
+    } else {
+        format!("{prefix} · {day_start_hour:02}:00 → 次日 {day_start_hour:02}:00")
+    };
+    widgets.st_total_hint.set_text(&range_text);
 
     {
         let mut s = state.borrow_mut();
         s.summary = summary.clone();
         s.bucket_colors = colors.clone();
+        if is_today {
+            s.today_total_seconds = summary.total_seconds;
+        }
     }
 
     widgets.st_timeline.queue_draw();
 
-    // 重建颜色图例 + 今日汇总时长
+    // 重建颜色图例 + 当日汇总时长
     clear_box(&widgets.st_legend_list);
     if summary.buckets.is_empty() {
-        let empty = Label::new(Some("今天暂无活跃窗口记录（后台 `reminder daemon` 启动后自动采集）"));
+        let hint_text = if is_today {
+            "今天暂无活跃窗口记录（后台 `reminder daemon` 启动后自动采集）"
+        } else {
+            "该日暂无屏幕使用时间留档"
+        };
+        let empty = Label::new(Some(hint_text));
         empty.add_css_class("empty-hint");
         empty.set_halign(Align::Start);
         empty.set_wrap(true);
@@ -1862,21 +2038,24 @@ fn draw_timeline(cr: &gtk4::cairo::Context, width: f64, height: f64, state: &Sha
     cr.set_line_width(1.0);
     let _ = cr.stroke();
 
-    // 3. 当前时刻细标线（相对于逻辑一天的起点，如 06:00 -> 次日 06:00）
+    // 3. 当前时刻细标线（仅查看今天时绘制）
     let start_h = state.config.day_start_hour();
-    let now_ts = Local::now().timestamp();
-    let (day_start, day_end) = logical_day_bounds(logical_today(start_h), start_h);
-    let span = (day_end - day_start).max(1) as f64;
-    let now_sec = (((now_ts - day_start) as f64 / span) * 86_400.0).clamp(0.0, 86_400.0);
-    let now_x = (bar_x + (now_sec / 86_400.0) * bar_w).clamp(bar_x + 1.0, bar_x + bar_w - 1.0);
-    cr.set_source_rgba(0.827, 0.776, 0.667, 0.92); // #d3c6aa
-    cr.set_line_width(1.5);
-    cr.move_to(now_x, bar_y - 4.0);
-    cr.line_to(now_x, bar_y + bar_h + 3.0);
-    let _ = cr.stroke();
-    cr.arc(now_x, bar_y - 5.0, 2.5, 0.0, std::f64::consts::TAU);
-    cr.set_source_rgb(0.655, 0.753, 0.502); // #a7c080
-    let _ = cr.fill();
+    let today = logical_today(start_h);
+    if state.selected_st_date == today {
+        let now_ts = Local::now().timestamp();
+        let (day_start, day_end) = logical_day_bounds(today, start_h);
+        let span = (day_end - day_start).max(1) as f64;
+        let now_sec = (((now_ts - day_start) as f64 / span) * 86_400.0).clamp(0.0, 86_400.0);
+        let now_x = (bar_x + (now_sec / 86_400.0) * bar_w).clamp(bar_x + 1.0, bar_x + bar_w - 1.0);
+        cr.set_source_rgba(0.827, 0.776, 0.667, 0.92); // #d3c6aa
+        cr.set_line_width(1.5);
+        cr.move_to(now_x, bar_y - 4.0);
+        cr.line_to(now_x, bar_y + bar_h + 3.0);
+        let _ = cr.stroke();
+        cr.arc(now_x, bar_y - 5.0, 2.5, 0.0, std::f64::consts::TAU);
+        cr.set_source_rgb(0.655, 0.753, 0.502); // #a7c080
+        let _ = cr.fill();
+    }
 
     // 4. 底部刻度线与小时标签（例如 06, 12, 18, 00, 06）
     for offset_h in [3, 9, 15, 21] {
@@ -1889,7 +2068,7 @@ fn draw_timeline(cr: &gtk4::cairo::Context, width: f64, height: f64, state: &Sha
     }
 
     cr.select_font_face(
-        "UbuntuSans Nerd Font Propo",
+        "JetBrains Sans",
         gtk4::cairo::FontSlant::Normal,
         gtk4::cairo::FontWeight::Bold,
     );

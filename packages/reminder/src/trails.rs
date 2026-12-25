@@ -1181,6 +1181,15 @@ impl DailyFile {
         true
     }
 
+    pub fn set_screentime_section(&mut self, body_lines: &[String]) {
+        let (start, end) = self.ensure_section("屏幕使用时间");
+        let mut replacement: Vec<String> = body_lines.to_vec();
+        if end < self.lines.len() {
+            replacement.push(String::new());
+        }
+        self.lines.splice((start + 1)..end, replacement);
+    }
+
     pub fn to_markdown(&self) -> String {
         join_lines_trailing_nl(&self.lines)
     }
