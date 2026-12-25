@@ -69,6 +69,17 @@ tun:
     - 198.41.192.0/24
     - 198.41.200.0/24
 
+# 回国节点经 sops.templates 渲染为独立 file provider（路径由 clash-hkmo.nix 注入），
+# 避免把域名与凭据写入本仓库；国内留「国内」组在 DIRECT，国外可切北京家宽或港澳台。
+proxy-providers:
+  beijing-home:
+    type: file
+    path: '@cnProxyProvider@'
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+
 proxy-groups:
   - name: 代理
     type: select
@@ -78,13 +89,13 @@ proxy-groups:
       - DIRECT
     default-selected: AI
     include-all: true
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
+    exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
 
   - name: 自动选择
     type: url-test
     include-all: true
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b'
+    exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b'
     url: https://www.gstatic.com/generate_204
     expected-status: 204
     interval: 300
@@ -96,14 +107,14 @@ proxy-groups:
       - AI 自动选择
     include-all: true
     filter: '(?i)新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧'
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
+    exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
 
   - name: AI 自动选择
     type: url-test
     include-all: true
     filter: '(?i)新加坡|美国|台湾|韓国|韩国|英国|Singapore|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇺🇸|🇹🇼|🇰🇷|🇬🇧'
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b'
+    exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b'
     url: https://www.gstatic.com/generate_204
     expected-status: 204
     interval: 300
@@ -114,7 +125,7 @@ proxy-groups:
     type: select
     include-all: true
     filter: '(?i)美国|United States|🇺🇸'
-    exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
+    exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
 
   - name: Google
@@ -125,7 +136,7 @@ proxy-groups:
     default-selected: 🇬🇧 英国 MT1
     include-all: true
     filter: '(MT1|M2)$'
-    exclude-filter: '(?i)IPV6|⚠️'
+    exclude-filter: '(?i)北京家宽|IPV6|⚠️'
     url: https://www.gstatic.com/generate_204
 
   - name: 日本限定
@@ -133,8 +144,31 @@ proxy-groups:
     default-selected: 🇯🇵 日本 MT1
     include-all: true
     filter: '(?i)日本|Japan|🇯🇵|\bJP\b'
+    exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️'
+    url: https://www.gstatic.com/generate_204
+
+  # 国内流量统一走这里：默认 DIRECT，海外可切北京家宽（直连/自动）或港澳台节点。
+  - name: 国内
+    type: select
+    default-selected: DIRECT
+    proxies:
+      - DIRECT
+      - 回国自动
+    use:
+      - beijing-home
+    include-all-proxies: true
+    filter: '(?i)北京家宽|香港|澳门|澳門|台湾|台灣|Hong Kong|Macau|Macao|Taiwan|🇭🇰|🇲🇴|🇹🇼|\b(HK|MO|TW)\b'
     exclude-filter: '(?i)IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
+
+  - name: 回国自动
+    type: url-test
+    use:
+      - beijing-home
+    url: https://www.gstatic.com/generate_204
+    expected-status: 204
+    interval: 300
+    tolerance: 50
 
   - name: 兜底
     type: select
@@ -175,17 +209,17 @@ rules:
   - GEOSITE,gfw,代理
   - GEOIP,telegram,代理,no-resolve
 
-  # 国内与国区 CDN 直连（置于 geolocation-!cn 之前）
+  # 国内与国区 CDN（置于 geolocation-!cn 之前；大流量系统/游戏更新仍保持 DIRECT）
   - GEOSITE,apple-cn,DIRECT
   - GEOSITE,microsoft@cn,DIRECT
   - GEOSITE,category-games@cn,DIRECT
-  - GEOSITE,cn,DIRECT
+  - GEOSITE,cn,国内
 
   # 已知海外域名直接走代理，避免在 fake-ip 下触发多余的本地 DNS 解析
   - GEOSITE,geolocation-!cn,代理
 
-  # 未收录国内站点按 IP 直连
-  - GEOIP,cn,DIRECT
+  # 未收录国内站点按 IP 走国内组
+  - GEOIP,cn,国内
 
   # 兜底策略（国内默认走代理，切回港澳环境时可在面板切 DIRECT）
   - MATCH,兜底
