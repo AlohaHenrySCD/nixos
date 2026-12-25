@@ -107,20 +107,15 @@ in
     *.ts.net = server:100.100.100.100
 
     [Proxy Group]
-    代理 = select, AI, 自动选择, DIRECT, 常规节点
-    常规节点 = select, policy-regex-filter=^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).+$
-    自动选择 = url-test, url=https://www.gstatic.com/generate_204, interval=300, tolerance=50, timeout=5, policy-regex-filter=^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b)).+$
-    AI = select, AI 自动选择, AI 节点
-    AI 节点 = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧)
-    AI 自动选择 = url-test, url=https://www.gstatic.com/generate_204, interval=300, tolerance=50, timeout=5, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b)).*(新加坡|美国|台湾|韓国|韩国|英国|Singapore|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇺🇸|🇹🇼|🇰🇷|🇬🇧)
+    兜底 = select, AI, DIRECT, 海外节点
+    海外节点 = select, policy-regex-filter=^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).+$
+    AI = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧)
     Claude = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(美国|United States|🇺🇸)
-    Google = select, 代理, DIRECT, Google 节点
+    Google = select, 兜底, DIRECT, Google 节点
     Google 节点 = select, policy-regex-filter=^(?!.*(北京家宽|IPV6|⚠️)).*(MT1|M2)$
     日本限定 = select, policy-regex-filter=(?i)^(?!.*(北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️)).*(日本|Japan|🇯🇵|\bJP\b)
-    国内 = select, DIRECT, 回国自动, 国内候选
-    国内候选 = select, policy-regex-filter=(?i)^(?!.*(IPV6|剩余|到期|重置|官网|教程|⚠️)).*(北京家宽|香港|澳门|澳門|台湾|台灣|Hong Kong|Macau|Macao|Taiwan|🇭🇰|🇲🇴|🇹🇼|\b(HK|MO|TW)\b)
-    回国自动 = url-test, url=https://www.gstatic.com/generate_204, interval=300, tolerance=50, timeout=5, policy-regex-filter=北京家宽
-    兜底 = select, 代理, DIRECT
+    国内 = select, DIRECT, 国内节点
+    国内节点 = select, policy-regex-filter=(?i)^(?!.*(IPV6|剩余|到期|重置|官网|教程|⚠️)).*(北京家宽|香港|澳门|澳門|台湾|台灣|Hong Kong|Macau|Macao|Taiwan|🇭🇰|🇲🇴|🇹🇼|\b(HK|MO|TW)\b)
 
     [Rule]
     # 本地与内网直连
@@ -147,12 +142,12 @@ in
     RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TVer/TVer.list,日本限定
     DOMAIN-SUFFIX,animestore.docomo.ne.jp,日本限定
     DOMAIN-SUFFIX,b-ch.com,日本限定
-    DOMAIN-SUFFIX,tailscale.com,代理
-    DOMAIN-SUFFIX,tailscale.io,代理
+    DOMAIN-SUFFIX,tailscale.com,兜底
+    DOMAIN-SUFFIX,tailscale.io,兜底
 
     # 被墙站点与 Telegram
-    RULE-SET,https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/gfw.txt,代理
-    RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Telegram/Telegram.list,代理
+    RULE-SET,https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/gfw.txt,兜底
+    RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Telegram/Telegram.list,兜底
 
     # 大流量国区更新保持直连
     RULE-SET,https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/apple.txt,DIRECT
@@ -161,8 +156,8 @@ in
     RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/ChinaMax/ChinaMax_Domain.list,国内
     GEOIP,CN,国内
 
-    # 其余已知海外站点走代理
-    RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Global/Global.list,代理
+    # 其余已知海外站点走兜底
+    RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Global/Global.list,兜底
 
     FINAL,兜底
   '';
