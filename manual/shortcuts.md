@@ -25,7 +25,6 @@
 | [keyd](keyd.md) | Physical keys, held modifiers, navigation, numbers, symbols |
 | [Fcitx5 / Rime](fcitx5-rime.md) | Language switching, candidates, composition, punctuation |
 | [Vimium C](vimium-c.md) | Browser navigation, links, tabs, finding text |
-| [Euporie](euporie.md) | Notebook cells, execution, text editing, output |
 | [系统迁移与重装](migration.md) | 换机备份清单、最小命令行环境引导、Linux / Asahi / macOS 切换与常见坑 |
 
 ## Search the manual
@@ -67,4 +66,4 @@ Each guide has a section directory at the top. [The task index](task-index.md) l
 | Return to editor navigation | Esc; in Linux Kitty this also deactivates Fcitx5 |
 | Save terminal sessions and log out | Niri `Mod+Shift+E` → **Save Kitty and log out** |
 
-Versions and sources appear in each guide. Vimium describes the saved export; its browser import is unverified. Euporie has saved settings but no executable on PATH, so its default reference is explicitly versioned. Guides are checked against configuration and reference sources; every action has not been interactively exercised.
+Versions and sources appear in each guide. Vimium describes the saved export; its browser import is unverified. Guides are checked against configuration and reference sources; every action has not been interactively exercised.

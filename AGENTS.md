@@ -7,7 +7,7 @@
 - `packages/overlay.nix`：本地自定义包统一通过 overlay 暴露为 `pkgs.<name>`，避免在业务模块中分散 `callPackage`。
 - `modules/`：NixOS 系统入口为 `modules/nixos.nix`，macOS 系统入口为 `modules/darwin.nix`，共用配置放 `modules/common/`。
 - `hosts/<host>/`：主机专属系统配置放 `hosts/<host>/`，主机专属用户配置放 `hosts/<host>/home.nix`（通过 `flake.nix` 的 `hostHomeModules` 注入）；注意继承关系（如 `asahi-debug` 继承 `hosts/asahi` 并共用 `hosts/asahi/home.nix`）。
-- `home/`：Home Manager 共享层为 `home/home.nix` 与 `home/modules/common/`，平台层分别为 `home/linux.nix` + `home/modules/linux/` 与 `home/darwin.nix`。独立配置入口放 `home/standalone/`。
+- `home/`：Home Manager 终端共享层为 `home/home.nix` 与 `home/modules/common/`，桌面共享层为 `home/desktop.nix`，平台层分别为 `home/linux.nix` + `home/modules/linux/` 与 `home/darwin.nix`。独立配置入口放 `home/standalone/`。
 - `secrets/`：机密统一经 `sops-nix` 加密管理，不写入明文凭据。
 
 # 配置与实现规范
@@ -21,11 +21,11 @@
 注意区分**仓库规则**与**各 AI 工具的全局配置**，不要改错目标，也不要直接修改 `~/.gemini/` 或 `~/.codex/` 下的已部署文件：
 
 - **本仓库规则**：根目录 `AGENTS.md`（NixOS 配置仓库规范）、`manual/AGENTS.md`（用法指南编写规范）。
-- **Antigravity（`agy`）**：全局规则在 `home/antigravity-agents.md`，由 `home/home.nix` 用 `home.file` 链接到 `~/.gemini/config/AGENTS.md`。为避开 `read_file` 对 `/nix/store` 的限制，`home.activation` 先将共享技能复制为 `~/.gemini/config/skills/` 下的普通文件，再由 `t3AntigravityAgents` 将规则与技能链接到各 T3 实例。
+- **Antigravity（`agy`）**：全局规则在 `home/antigravity-agents.md`，由 `home/modules/common/antigravity.nix` 用 `home.file` 链接到 `~/.gemini/config/AGENTS.md`。为避开 `read_file` 对 `/nix/store` 的限制，`home.activation` 先将共享技能复制为 `~/.gemini/config/skills/` 下的普通文件，再由 `t3AntigravityAgents` 将规则与技能链接到各 T3 实例。
 - **Codex**：全局规则在 `home/codex-agents.md`，运行配置与 `context`/`skills` 挂载在 `home/modules/common/codex.nix`（`context` 软链到 `~/.codex/AGENTS.md`；`settings` 在 `mutableSettings = true` 下于激活时合并进 `~/.codex/config.toml`，覆盖同名静态键，删除声明后可能残留旧键）。
-- **Claude Code**：运行配置与环境变量在 `home/modules/common/claude.nix`（已重定向至 DeepSeek Anthropic 兼容端点；`home/standalone/linux.nix` 中禁用）。
+- **Claude Code**：运行配置与环境变量在 `home/modules/common/claude.nix`（已重定向至 DeepSeek Anthropic 兼容端点；由 `home/desktop.nix` 导入，不在 `home/standalone/linux.nix` 中启用）。
 - **共享 Skills**：统一放 `home/skills/`，由 `home/skill-sources.nix` 自动发现并同时部署到 Antigravity 与 Codex；单文件技能用 `<name>.md`（自动去掉 `.md` 后缀），多文件技能用 `<name>/` 目录，忽略 `README.md`。
-- **AI 工具包**：跨平台 CLI/工具在 `home/modules/common/packages.nix`，Linux 桌面端在 `home/modules/linux/packages.nix`，macOS 补充在 `home/darwin.nix`。
+- **AI 工具包**：跨平台 CLI/工具在 `home/modules/common/packages.nix`，桌面跨平台工具在 `home/desktop.nix`，Linux 桌面端在 `home/modules/linux/packages.nix`。
 - **编写与维护规范**：
   - 确定性硬护栏优先下沉到配置、工具或 hook（如权限/只读角色隔离、`PreToolUse` hook，或确认对当前后端生效的深度限制——注意 Codex `agents.max_depth` 仅对 V1 生效、V2 会忽略），能由程序锁死的不要靠提示词软约束。
   - 常驻全局 `AGENTS.md` 保持精简克制，只放每次对话必用、无法从代码推导且反复影响结果的默认契约与关键路标；一次性特例与阶段性方法论不要往常驻规则里堆。

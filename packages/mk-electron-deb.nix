@@ -19,11 +19,9 @@
   glib,
   gtk3,
   libGL,
-  libayatana-appindicator,
   libdrm,
   libgbm,
   libnotify,
-  libpulseaudio,
   libsecret,
   libuuid,
   libx11,
@@ -41,7 +39,6 @@
   nss,
   openssl,
   pango,
-  pipewire,
   systemd,
   vulkan-loader,
   wayland,
@@ -49,19 +46,7 @@
   zlib,
 }:
 let
-  version = "1.2.1";
-  releases = {
-    aarch64-linux = {
-      arch = "arm64";
-      hash = "sha256-6ROGoIgo2XEybksOmdtu0Z23MJK1G1KHp2kcotIFY/Y=";
-    };
-    x86_64-linux = {
-      arch = "amd64";
-      hash = "sha256-CfFD5S79JCPcJ9cUnbyMP9tN9dPnrFu0CwRBjt4bgoc=";
-    };
-  };
-  release = releases.${stdenv.hostPlatform.system};
-  runtimeLibs = [
+  baseRuntimeLibs = [
     alsa-lib
     at-spi2-atk
     at-spi2-core
@@ -75,11 +60,9 @@ let
     glib
     gtk3
     libGL
-    libayatana-appindicator
     libdrm
     libgbm
     libnotify
-    libpulseaudio
     libsecret
     libuuid
     libx11
@@ -97,20 +80,45 @@ let
     nss
     openssl
     pango
-    pipewire
     stdenv.cc.cc.lib
     systemd
     vulkan-loader
     wayland
     zlib
   ];
+  baseLdLibs = [
+    libGL
+    libgbm
+    libnotify
+    libsecret
+    systemd
+    vulkan-loader
+  ];
+in
+{
+  pname,
+  version,
+  releases,
+  urlFor,
+  optDir,
+  execName,
+  desktopExec,
+  extraRuntimeLibs ? [ ],
+  extraLdLibs ? [ ],
+  extraAutoPatchelfIgnoreMissingDeps ? [ ],
+  extraPostInstall ? "",
+  extraPreFixup ? "",
+  extraWrapperArgs ? "",
+  meta,
+}:
+let
+  release = releases.${stdenv.hostPlatform.system};
 in
 stdenv.mkDerivation {
-  pname = "splayer-next";
-  inherit version;
+  inherit pname version;
 
   src = fetchurl {
-    url = "https://github.com/SPlayer-Dev/SPlayer-Next/releases/download/v${version}/splayer-next-${version}-${release.arch}.deb";
+    url = urlFor release;
     inherit (release) hash;
   };
 
@@ -121,8 +129,8 @@ stdenv.mkDerivation {
     wrapGAppsHook3
   ];
 
-  # 上游自带 Rust NAPI 原生模块（audio-engine/audio-capture）直接链接 PipeWire、PulseAudio、ALSA 与 D-Bus。
-  buildInputs = runtimeLibs;
+  buildInputs = baseRuntimeLibs ++ extraRuntimeLibs;
+  autoPatchelfIgnoreMissingDeps = extraAutoPatchelfIgnoreMissingDeps;
 
   dontConfigure = true;
   dontBuild = true;
@@ -138,47 +146,35 @@ stdenv.mkDerivation {
   installPhase = ''
     runHook preInstall
 
-    mkdir -p "$out/lib/splayer-next" "$out/bin" "$out/share"
-    cp -a opt/SPlayer-Next/. "$out/lib/splayer-next/"
+    mkdir -p "$out/lib/${pname}" "$out/bin" "$out/share"
+    cp -a ${lib.escapeShellArg "${optDir}/."} "$out/lib/${pname}/"
     cp -a usr/share/. "$out/share/"
+    ${extraPostInstall}
 
     for desktop in "$out"/share/applications/*.desktop; do
+      [ -f "$desktop" ] || continue
       substituteInPlace "$desktop" \
-        --replace-fail '/opt/SPlayer-Next/SPlayer-Next' "$out/bin/splayer-next"
+        --replace-fail ${lib.escapeShellArg desktopExec} "$out/bin/${pname}"
     done
 
     runHook postInstall
   '';
 
   preFixup = ''
-    addAutoPatchelfSearchPath "$out/lib/splayer-next"
+    addAutoPatchelfSearchPath "$out/lib/${pname}"
+    ${extraPreFixup}
   '';
 
   postFixup = ''
-    makeWrapper "$out/lib/splayer-next/SPlayer-Next" "$out/bin/splayer-next" \
+    makeWrapper "$out/lib/${pname}/${execName}" "$out/bin/${pname}" \
       "''${gappsWrapperArgs[@]}" \
       --prefix PATH : "${lib.makeBinPath [ xdg-utils ]}" \
-      --prefix LD_LIBRARY_PATH : "${
-        lib.makeLibraryPath [
-          libGL
-          libayatana-appindicator
-          libgbm
-          libnotify
-          libpulseaudio
-          libsecret
-          pipewire
-          systemd
-          vulkan-loader
-        ]
-      }" \
-      --add-flags "\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations --enable-wayland-ime=true}"
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath (baseLdLibs ++ extraLdLibs)}" \
+      ${extraWrapperArgs}
   '';
 
-  meta = {
-    description = "Cross-platform desktop music player with NetEase Cloud Music, AMLL lyrics, and Rust audio engine";
-    homepage = "https://github.com/SPlayer-Dev/SPlayer-Next";
-    license = lib.licenses.agpl3Only;
-    mainProgram = "splayer-next";
+  meta = meta // {
+    mainProgram = pname;
     platforms = builtins.attrNames releases;
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };

@@ -72,7 +72,6 @@ Search this page for a task or a Chinese/English keyword, then follow the sectio
 | Vimium, browser tab, bookmark, link / 浏览器标签、书签、链接 | [Tabs](vimium-c.md#tabs-and-bookmarks) · [Links](vimium-c.md#links-input-and-copying) · [Find text](vimium-c.md#find-text) |
 | Browser selection, caret, copy text, Helix / 网页选区、光标、复制文字 | [Select webpage text](vimium-c.md#select-webpage-text) |
 | Video keyboard controls, passthrough, typing practice / 视频快捷键、按键透传、打字练习 | [Video and typing sites](vimium-c.md#video-and-typing-sites) |
-| Euporie, notebook, cell, kernel / 笔记本、单元格、运行、内核 | [Run cells](euporie.md#run-cells-and-control-the-kernel) · [Organize cells](euporie.md#create-edit-and-organize-cells) |
 
 ## Same key, different place · 同键不同用途
 

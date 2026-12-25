@@ -50,7 +50,7 @@ tooltip label { color: @fg; }
 #workspaces button.urgent { background: @red; color: @bg; }
 
 #custom-power, #mpris, #custom-input-method, #custom-clipboard, #custom-system, #disk, #memory,
-#cpu, #network, #bluetooth, #pulseaudio, #upower, #clock {
+#cpu, #network, #bluetooth, #pulseaudio, #battery, #clock {
   padding: 0 8px;
   margin: 1px 0;
   border-radius: 5px;
@@ -77,13 +77,12 @@ tooltip label { color: @fg; }
 #system { border-radius: 5px; margin: 1px 0; }
 #system #custom-system, #system #disk, #system #memory, #system #cpu { margin: 0; }
 #custom-system, #memory { color: @aqua; }
-#disk, #upower { color: @green; }
-#upower image { margin-right: 4px; }
+#disk, #battery { color: @green; }
 #cpu, #pulseaudio { color: @yellow; }
 #network, #bluetooth { color: @blue; }
 #clock { color: @fg; background: @bg_alt; }
 
 #network.disconnected, #network.disabled, #bluetooth.off,
 #bluetooth.disabled, #pulseaudio.muted { color: @muted; }
-#cpu.warning, #memory.warning { color: @yellow; }
-#cpu.critical, #memory.critical { color: @red; }
+#cpu.warning, #memory.warning, #battery.warning { color: @yellow; }
+#cpu.critical, #memory.critical, #battery.critical { color: @red; }

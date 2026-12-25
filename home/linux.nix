@@ -8,6 +8,8 @@
 }:
 {
   imports = [
+    ./desktop.nix
+
     # 这组模块向 home.packages 追加内容，导入顺序影响用户环境的派生。
     ./modules/linux/packages.nix
     ./modules/linux/goldendict.nix

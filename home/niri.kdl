@@ -266,21 +266,6 @@ window-rule {
 }
 
 window-rule {
-    match app-id="^pomotroid$"
-
-    open-floating true
-
-    default-column-width { fixed 360; }
-    default-window-height { fixed 478; }
-
-    default-floating-position x=20 y=20 relative-to="top-right"
-
-    focus-ring {
-        off
-    }
-}
-
-window-rule {
     // This regular expression is intentionally made as specific as possible,
     // since this is the default config, and we want no false positives.
     // You can get away with just app-id="wezterm" if you want.

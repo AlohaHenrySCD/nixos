@@ -2,6 +2,7 @@ final: prev:
 let
   inherit (final) callPackage;
   inherit (prev) lib stdenv;
+  mkElectronDeb = callPackage ./mk-electron-deb.nix { };
 in
 {
   anthropic-serif-cjk = callPackage ./anthropic-serif-cjk.nix { };
@@ -11,7 +12,6 @@ in
   lxgw-wenkai-gb-screen = callPackage ./lxgw-wenkai-gb-screen.nix { };
 }
 // lib.optionalAttrs stdenv.hostPlatform.isLinux {
-  pomotroid = callPackage ./pomotroid.nix { };
   quit-focused-app = callPackage ./quit-focused-app { };
   reminder = callPackage ./reminder { };
   squirreldisk = callPackage ./squirreldisk.nix { };
@@ -27,7 +27,8 @@ in
       "x86_64-linux"
     ])
     {
-      deepseek-harness-uncensored = callPackage ./deepseek-harness-uncensored.nix { };
-      splayer-next = callPackage ./splayer-next.nix { };
-      vutronmusic = callPackage ./vutronmusic.nix { };
+      deepseek-harness-uncensored = callPackage ./deepseek-harness-uncensored.nix {
+        inherit mkElectronDeb;
+      };
+      vutronmusic = callPackage ./vutronmusic.nix { inherit mkElectronDeb; };
     }

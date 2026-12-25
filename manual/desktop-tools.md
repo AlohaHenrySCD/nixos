@@ -58,17 +58,15 @@ Open with **Mod+D**. Fuzzel 1.15.0 lists desktop applications; executable names 
 | Wi-Fi: right-click | Open graphical connection editor |
 | Bluetooth: click | Open Bluetooth menu (bzmenu) in Fuzzel; click again to close |
 | Bluetooth: right-click | Open graphical Bluetooth manager (Overskride) |
-| App volume: hover | See the target and all playback streams. Auto follows focus, then falls back to a running stream or the newest available stream |
-| App volume: click | Pin a playback stream or resume following focus |
-| App volume: wheel / right-click | Adjust the target in 2% steps / toggle its mute |
-| App volume: middle-click or Volume: click | Toggle floating wiremix (Playback tab; closes on blur) |
-| Volume: middle-click | Open full audio settings in pavucontrol |
-| Volume: right-click | Mute/unmute output |
+| Volume: click | Toggle floating wiremix (Playback tab; closes on blur) |
+| Volume: middle-click | Mute/unmute default audio output |
+| Volume: right-click | Open full audio settings in pavucontrol |
 | Volume: wheel | Adjust in 2% steps |
+| Battery: click | Toggle time remaining |
 | Clock: hover | Show calendar |
 | Network, battery, media title: hover | Show connection, battery or track details |
 
-**Fix the wrong audio device:** middle-click Volume → select the desired output in pavucontrol. **Connect Wi-Fi:** click Wi-Fi → choose Activate a connection in nmtui; arrows/Tab move, Enter selects, Esc goes back.
+**Fix the wrong audio device:** right-click Volume → select the desired output in pavucontrol. **Connect Wi-Fi:** click Wi-Fi → choose Activate a connection in nmtui; arrows/Tab move, Enter selects, Esc goes back.
 
 ## Read and recover notifications — Mako
 

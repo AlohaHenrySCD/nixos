@@ -63,7 +63,6 @@ in
       squirreldisk # 图形化查看磁盘空间占用
 
       # AI 工具
-      llmAgents.opencode2 # 终端 AI 编程助手
       llmAgents.t3code-desktop
       chatgpt
 
@@ -77,13 +76,11 @@ in
       gtk4
 
       # 音频与桌面应用
-      halloy
       haruna
       splayer-next # 网易云音乐与多源桌面播放器
       vutronmusic # 第三方网易云音乐桌面播放器
       papers
       prismlauncher
-      qbittorrent
       vlc
       vesktop
       obsidian

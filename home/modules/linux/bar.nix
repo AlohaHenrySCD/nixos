@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  osConfig,
   pkgs,
   theme,
   ...
@@ -10,33 +11,9 @@ let
 in
 {
   programs.waybar = {
-    # ── Waybar 包与补丁 ──
-    enable = true;
-    # upower.cpp 按 10% 选择主题的电池符号图标；上游支持相同步进后可移除补丁。
-    # 跳过 #5356 的并发测试仅用于源码构建，恢复使用预构建包或上游修复后可移除。
-    package = pkgs.waybar.overrideAttrs (old: {
-      # https://github.com/Alexays/Waybar/issues/5356
-      preCheck = (old.preCheck or "") + ''
-        mesonCheckFlagsArray+=('--test-args=~"SleeperThread control flags are stable under concurrent wake and stop"')
-      '';
-      postPatch = (old.postPatch or "") + ''
-        substituteInPlace src/modules/upower.cpp \
-          --replace-fail 'upDevice_.icon_name = (icon_name != NULL) ? icon_name : "";' 'upDevice_.icon_name = (icon_name != NULL) ? icon_name : "";
-        if (upDevice_.kind == UP_DEVICE_KIND_BATTERY) {
-          const int percentage = CLAMP(static_cast<int>(std::round(upDevice_.percentage)), 0, 100);
-          const int level = ((percentage + 5) / 10) * 10;
-          const bool charging = upDevice_.state == UP_DEVICE_STATE_CHARGING;
-          const auto iconName = charging && level == 100
-              ? std::string("battery-full-charging-symbolic")
-              : fmt::format("battery-level-{}{}-symbolic", level, charging ? "-charging" : "");
-          if (gtkTheme_->has_icon(iconName)) {
-            upDevice_.icon_name = iconName;
-          }
-        }'
-      '';
-    });
-
     # ── 顶栏布局与模块 ──
+    enable = true;
+
     systemd = {
       enable = true;
       targets = [ "niri.service" ];
@@ -48,23 +25,15 @@ in
         icon = glyph: "<span font_family=\"${fontSettings.iconFamily}\">${glyph}</span>";
         systemMonitor = "${pkgs.kitty}/bin/kitty --title 'System Monitor' -e ${pkgs.btop}/bin/btop";
 
-        appAudio = pkgs.writeShellScript "waybar-app-audio" ''
+        audioMixer = pkgs.writeShellScript "waybar-app-audio" ''
           export PATH=${
-            lib.makeBinPath (
-              with pkgs;
-              [
-                pipewire
-                wireplumber
-                niri
-                fuzzel
-                kitty
-                wiremix
-                pavucontrol
-                procps
-              ]
-            )
+            lib.makeBinPath [
+              osConfig.programs.niri.package
+              pkgs.kitty
+              pkgs.wiremix
+            ]
           }:$PATH
-          exec ${pkgs.python3}/bin/python3 ${./waybar-app-audio.py} "$@"
+          exec ${pkgs.python3}/bin/python3 ${./waybar-app-audio.py}
         '';
       in
       {
@@ -89,7 +58,7 @@ in
           "network"
           "bluetooth"
           "pulseaudio"
-          "upower"
+          "battery"
           "group/tray"
           "clock"
         ];
@@ -391,19 +360,35 @@ in
           };
           scroll-step = 2;
           tooltip-format = "{desc}";
-          on-click = "${appAudio} mixer";
+          on-click = "${audioMixer}";
           on-click-middle = "${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
           on-click-right = "${pkgs.pavucontrol}/bin/pavucontrol";
         };
 
-        upower = {
-          format = "{percentage}";
-          format-alt = "{percentage} {time}";
-          min-length = 4;
-          align = 0.5;
-          icon-size = iconSize;
-          hide-if-empty = true;
-          tooltip = true;
+        battery = {
+          interval = 30;
+          format = "${icon "{icon}"} {capacity}%";
+          format-charging = "${icon "󰂄"} {capacity}%";
+          format-full = "${icon "󰁹"} {capacity}%";
+          format-alt = "${icon "{icon}"} {capacity}% {time}";
+          format-icons = [
+            "󰂎"
+            "󰁺"
+            "󰁻"
+            "󰁼"
+            "󰁽"
+            "󰁾"
+            "󰁿"
+            "󰂀"
+            "󰂁"
+            "󰂂"
+            "󰁹"
+          ];
+          states = {
+            warning = 20;
+            critical = 10;
+          };
+          tooltip-format = "{timeTo}";
         };
 
         clock = {

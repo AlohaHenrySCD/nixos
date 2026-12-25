@@ -55,11 +55,9 @@ in
     gpu.enable = false;
   };
   programs.home-manager.enable = true;
-  # Fedora already provides .bashrc and .bash_profile; leave both to the distro.
-  programs.bash.enable = lib.mkForce false;
-  programs.claude-code.enable = lib.mkForce false;
-  programs.kitty.package = lib.mkForce null;
-  programs.zed-editor.package = lib.mkForce null;
+  # Kitty and Zed are provided by the host distro on standalone Linux; keep only their config.
+  programs.kitty.package = null;
+  programs.zed-editor.package = null;
 
   # Allow a first switch before the user's age identity has been restored.
   systemd.user.services.sops-nix.Unit.ConditionPathExists = config.sops.age.keyFile;
@@ -67,16 +65,14 @@ in
   systemd.user.sessionVariables.PATH = "\${PATH:-/usr/local/bin:/usr/bin}:${config.home.profileDirectory}/bin";
 
   home = {
-    username = lib.mkForce (if envUser == "" then constants.username else envUser);
-    homeDirectory = lib.mkForce (if envHome == "" then "/home/${config.home.username}" else envHome);
+    username = if envUser == "" then constants.username else envUser;
+    homeDirectory = if envHome == "" then "/home/${config.home.username}" else envHome;
     sessionPath = [ "${config.home.homeDirectory}/.cargo/bin" ];
     sessionVariables = {
-      EDITOR = lib.mkForce "hx";
-      VISUAL = lib.mkForce "hx";
-      SUDO_EDITOR = lib.mkForce "hx";
+      EDITOR = "hx";
+      VISUAL = "hx";
+      SUDO_EDITOR = "hx";
     };
-    # This profile does not install qBittorrent.
-    activation.qbittorrentConfig = lib.mkForce (lib.hm.dag.entryAfter [ "writeBoundary" ] "");
     packages =
       lib.remove pkgs.corefonts theme.fonts.packages
       ++ (with pkgs; [
