@@ -41,7 +41,7 @@
 
 - 修改共享层或跨平台模块时，用 `nix eval --no-write-lock-file` 检查受影响的目标配置（避免隐式改动 `flake.lock`）；新增或调整功能时，除 Nix 求值外还应检查必要依赖、相关服务状态及实际运行数据，未验证项须明确说明。
 - 修改会影响当前主机系统或用户环境（如 `modules/`、`hosts/<当前主机>/`、`home/`、`packages/`、`flake.nix`）且通过求值检查后，**默认主动执行 rebuild 使其生效**（NixOS 用 `sudo nixos-rebuild switch -L --flake /etc/nixos#<host>`，macOS 用 `sudo darwin-rebuild switch --impure --flake ~/my-nix#macbook`，独立 Home Manager 用 `home-manager switch`；不先额外跑一轮 `nix build`）：
-  - `sudo` 需要密码时，走当前宿主的凭据请求流程（如 T3 Code 的 `request_secret` + `sudo -S -p '' ... < "$file"`）；若处于无凭据通道的子任务中，则交回主对话执行或向用户说明待执行命令。
+  - NixOS 上 `wheel` 组已为 `/run/current-system/sw/bin/nixos-rebuild` 配置 `NOPASSWD`（见 `modules/nixos.nix`），直接运行 `sudo -n nixos-rebuild switch -L --flake /etc/nixos#<host>`，不要先索要密码或调用 `request_secret`。仅在 `sudo -n` 明确提示需要密码时（如 macOS 或其他未免密命令）走宿主凭据请求流程（如 T3 Code 的 `request_secret` + `sudo -S -p '' ... < "$file"`）；若受沙盒限制（如 `no new privileges`）或处于无凭据通道的子任务中，则交回主对话执行或向用户说明待执行命令。
   - 以下情况不自动 rebuild：仅改纯文档/指南（`README.md`、`manual/`、仓库 `AGENTS.md`）、仅改其他主机配置、用户要求暂不切换，或改动会引入内核重编/大型本地编译（须先说明构建代价）。
 - 完成任务修改并通过必要验证后，默认主动整理并提交本地 commit（除非用户明确要求暂不提交，或处于需主对话统一汇总的并行/分片子任务中）：
   - 只提交本次任务相关改动，不夹带无关的本地未提交修改（也不误提交临时文件、明文凭据或无关的 `flake.lock` 变动）；若包含多个独立主题，按逻辑拆分为清晰的 commit。
