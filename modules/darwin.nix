@@ -42,8 +42,6 @@
     enable = true;
     enableFishIntegration = true;
 
-    taps = [ "akirco/pigma" ];
-    brews = [ "akirco/pigma/pigma" ]; # 终端网易云音乐和本地音乐播放器
     casks = [
       "google-chrome"
       "obs"

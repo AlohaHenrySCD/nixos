@@ -28,5 +28,6 @@ in
     ])
     {
       deepseek-harness-uncensored = callPackage ./deepseek-harness-uncensored.nix { };
-      pigma = callPackage ./pigma.nix { };
+      splayer-next = callPackage ./splayer-next.nix { };
+      vutronmusic = callPackage ./vutronmusic.nix { };
     }

@@ -187,7 +187,7 @@ in
                 icon = "";
               }
               {
-                app-id = "(?i)netease|spotify|ncspot";
+                app-id = "(?i)splayer|vutron|netease|spotify|ncspot";
                 class = "music";
                 icon = "";
               }

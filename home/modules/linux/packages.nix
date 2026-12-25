@@ -60,7 +60,6 @@ in
       bzmenu # 基于启动器的蓝牙管理工具
       overskride # 图形化蓝牙管理客户端
       deepseek-harness-uncensored # DeepSeek 桌面客户端
-      pigma # 终端网易云音乐和本地音乐播放器
       squirreldisk # 图形化查看磁盘空间占用
 
       # AI 工具
@@ -80,7 +79,8 @@ in
       # 音频与桌面应用
       halloy
       haruna
-      netease-cloud-music-gtk
+      splayer-next # 网易云音乐与多源桌面播放器
+      vutronmusic # 第三方网易云音乐桌面播放器
       papers
       prismlauncher
       qbittorrent
