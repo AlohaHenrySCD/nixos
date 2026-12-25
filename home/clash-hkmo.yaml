@@ -85,6 +85,7 @@ proxy-groups:
     type: select
     proxies:
       - AI
+      - 自动选择
       - DIRECT
     default-selected: AI
     include-all: true
@@ -93,10 +94,23 @@ proxy-groups:
 
   - name: AI
     type: select
+    proxies:
+      - 自动选择
     include-all: true
     filter: '(?i)新加坡|日本|美国|台湾|韓国|韩国|英国|Singapore|Japan|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇯🇵|🇺🇸|🇹🇼|🇰🇷|🇬🇧'
     exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️'
     url: https://www.gstatic.com/generate_204
+
+  # 兜底与 AI 共用一个自动选择组（排除日本与北京家宽）。
+  - name: 自动选择
+    type: url-test
+    include-all: true
+    filter: '(?i)新加坡|美国|台湾|韓国|韩国|英国|Singapore|United States|Taiwan|Korea|United Kingdom|🇸🇬|🇺🇸|🇹🇼|🇰🇷|🇬🇧'
+    exclude-filter: '(?i)北京家宽|IPV6|剩余|到期|重置|官网|教程|⚠️|日本|Japan|🇯🇵|\bJP\b'
+    url: https://www.gstatic.com/generate_204
+    expected-status: 204
+    interval: 300
+    tolerance: 50
 
   # 当前新加坡、日本节点访问 claude.ai 时 TLS 失败；美国节点可到达验证页。
   - name: Claude
