@@ -280,6 +280,26 @@
         "type": "github"
       }
     },
+    "reminder": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798231151,
+        "narHash": "sha256-guaUulKiXNfspMjTko//Fe7zyuxqrIaFjt6akw4eXH8=",
+        "owner": "AlohaHenrySCD",
+        "repo": "reminder",
+        "rev": "aae15d77359c3f6d347c159e2deb8ecac6aa070b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "AlohaHenrySCD",
+        "repo": "reminder",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "home-manager": "home-manager",
@@ -291,6 +311,7 @@
         "nixpkgs": "nixpkgs_2",
         "nixpkgs-kernel": "nixpkgs-kernel",
         "plasma-manager": "plasma-manager",
+        "reminder": "reminder",
         "sops-nix": "sops-nix"
       }
     },

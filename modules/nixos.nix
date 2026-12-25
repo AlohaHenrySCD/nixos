@@ -47,6 +47,10 @@
   # ── Nix ──
   nix.channel.enable = false;
   nix.gc.dates = "weekly";
+  # 复用用户维护的 GitHub access-tokens，使 root 执行 nixos-rebuild 时也能拉取私有 flake input。
+  nix.extraOptions = ''
+    !include /home/${constants.username}/.config/nix/nix.conf
+  '';
 
   # ── 桌面与会话 ──
   programs.niri.enable = true;

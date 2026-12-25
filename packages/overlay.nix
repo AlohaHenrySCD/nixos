@@ -13,7 +13,6 @@ in
 }
 // lib.optionalAttrs stdenv.hostPlatform.isLinux {
   quit-focused-app = callPackage ./quit-focused-app { };
-  reminder = callPackage ./reminder { };
   squirreldisk = callPackage ./squirreldisk.nix { };
   waybar-niri-windows = callPackage ./waybar-niri-windows.nix { };
 }

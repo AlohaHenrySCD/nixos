@@ -8,6 +8,11 @@
 
   nixpkgs.hostPlatform = "aarch64-darwin";
 
+  # 复用用户维护的 GitHub access-tokens，使 sudo darwin-rebuild 也能拉取私有 flake input。
+  nix.extraOptions = ''
+    !include /Users/${constants.username}/.config/nix/nix.conf
+  '';
+
   system.primaryUser = constants.username;
 
   users.users.${constants.username} = {
